@@ -141,3 +141,10 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# Python runtime and local user data
+__pycache__/
+*.py[cod]
+*.db
+*.db-journal
+*.sqlite3
