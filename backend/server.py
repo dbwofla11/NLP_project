@@ -1,12 +1,28 @@
 """Local, single-user TOGETHER server. Run: python backend/server.py"""
 import json
+from contextlib import contextmanager
 import os
+import sqlite3
 import urllib.request
+from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DB = os.environ.get('TOGETHER_DB', str(ROOT / 'backend' / 'together.db'))
 MAX_BODY = 100_000
+
+
+@contextmanager
+def connect():
+    db = sqlite3.connect(DB, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute('CREATE TABLE IF NOT EXISTS missions (id INTEGER PRIMARY KEY AUTOINCREMENT, mission TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)')
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def field(data, name, limit):
@@ -95,13 +111,20 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(payload)
 
     def do_GET(self):
-        if self.path.startswith('/api/'):
+        if self.path == '/api/missions':
+            try:
+                with connect() as db:
+                    rows = db.execute('SELECT id, mission, note, created_at FROM missions ORDER BY id DESC').fetchall()
+                self.send_json(200, {'missions': [dict(row) for row in rows]})
+            except Exception:
+                self.send_json(500, {'error': 'Unable to load missions'})
+        elif self.path.startswith('/api/'):
             self.send_json(404, {'error': 'Not found'})
         else:
             super().do_GET()
 
     def do_POST(self):
-        if self.path not in ('/api/prepare', '/api/practice', '/api/feedback'):
+        if self.path not in ('/api/prepare', '/api/practice', '/api/feedback', '/api/missions'):
             self.send_json(404, {'error': 'Not found'})
             return
         try:
@@ -116,6 +139,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path in ('/api/practice', '/api/feedback'):
                 situation, messages = conversation(data, self.path == '/api/feedback')
                 response = generate(self.path.rsplit('/', 1)[-1], situation, messages)
+            else:
+                mission, note = field(data, 'mission', 200), field(data, 'note', 1000)
+                created_at = datetime.now(timezone.utc).isoformat()
+                with connect() as db:
+                    cursor = db.execute('INSERT INTO missions (mission, note, created_at) VALUES (?, ?, ?)', (mission, note, created_at))
+                    response = {'mission': {'id': cursor.lastrowid, 'mission': mission, 'note': note, 'created_at': created_at}}
+                self.send_json(201, response)
+                return
             self.send_json(200, response)
         except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
             self.send_json(400, {'error': '입력 내용을 확인해 주세요.'})
@@ -124,6 +155,8 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
+    with connect():
+        pass
     port = int(os.environ.get('PORT', '8000'))
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     print(f'TOGETHER: http://127.0.0.1:{port}', flush=True)
