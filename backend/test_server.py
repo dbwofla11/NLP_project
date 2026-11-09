@@ -1,106 +1,92 @@
-import importlib.util
+﻿import io
 import json
 import os
-import uuid
-import threading
 import unittest
-from http.server import ThreadingHTTPServer
+import uuid
 from pathlib import Path
 from unittest.mock import patch
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
-spec = importlib.util.spec_from_file_location('server', Path(__file__).with_name('server.py'))
-server = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(server)
+from fastapi.testclient import TestClient
+from backend import server
 
 
 class ApiTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {'SUPABASE_URL': '', 'SUPABASE_PUBLISHABLE_KEY': '', 'DAON_STORAGE': '', 'VERCEL': ''})
+        self.env.start()
         server.DB = str(Path(__file__).parent / ('test-' + uuid.uuid4().hex + '.db'))
-        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
-        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
-        cls.thread.start()
-        cls.base = 'http://127.0.0.1:' + str(cls.httpd.server_port)
+        self.client = TestClient(server.app)
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.httpd.shutdown()
-        cls.httpd.server_close()
-        cls.thread.join()
+    def tearDown(self):
+        self.client.close()
         Path(server.DB).unlink(missing_ok=True)
+        self.env.stop()
 
-    def request(self, path, data=None):
-        req = Request(self.base + path, data=None if data is None else json.dumps(data).encode(), headers={'Content-Type': 'application/json'})
-        try:
-            response = urlopen(req)
-        except HTTPError as error:
-            response = error
-        with response:
-            return response.status, json.load(response)
-
-    @patch.dict(os.environ, {'OPENAI_API_KEY': ''})
-    def test_prepare_practice_feedback_and_validation(self):
-        situation = '처음 만난 동기에게 인사'
-        status, prep = self.request('/api/prepare', {'situation': situation})
-        self.assertEqual(status, 200)
-        self.assertEqual(prep['mode'], 'demo')
-        self.assertEqual(len({prep[k] for k in ('opening', 'topic', 'followup')}), 3)
-        self.assertTrue(all(prep[k] for k in ('opening', 'topic', 'followup')))
-        self.assertEqual(self.request('/api/prepare', {'situation': '  '})[0], 400)
-        messages = []
-        for content in ('안녕하세요', '저는 음악을 좋아해요'):
-            messages.append({'role': 'user', 'content': content})
-            status, reply = self.request('/api/practice', {'situation': situation, 'messages': messages})
-            self.assertEqual((status, reply['mode']), (200, 'demo'))
-            self.assertIn(content, reply['reply'])
-            messages.append({'role': 'assistant', 'content': reply['reply']})
-        status, feedback = self.request('/api/feedback', {'situation': situation, 'messages': messages})
-        self.assertEqual((status, feedback['mode']), (200, 'demo'))
-        self.assertTrue(all(feedback[k] for k in ('strength', 'suggestion', 'retry')))
+    def test_conversation_is_labeled_demo_and_validates(self):
+        self.assertEqual(self.client.get('/').status_code, 200)
+        self.assertEqual(self.client.get('/app.js').status_code, 200)
+        result = self.client.post('/api/prepare', json={'situation': '친구에게 서운함 전하기'})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['mode'], 'demo')
+        self.assertTrue(all(result.json()[k] for k in ('opening', 'topic', 'followup')))
+        self.assertEqual(self.client.post('/api/prepare', json={'situation': '  '}).status_code, 400)
+        messages = [{'role': 'user', 'content': 'x' * 1000}]
+        reply = self.client.post('/api/practice', json={'situation': '친구', 'messages': messages})
+        self.assertEqual(reply.status_code, 200)
+        self.assertLessEqual(len(reply.json()['reply']), 1000)
+        messages += [{'role': 'assistant', 'content': reply.json()['reply']}, {'role': 'user', 'content': '고마워'}]
+        self.assertEqual(self.client.post('/api/feedback', json={'situation': '친구', 'messages': messages}).status_code, 200)
         for invalid in ([], [{'role': 'assistant', 'content': 'hi'}], [{'role': 'system', 'content': 'hi'}], [{'role': 'user', 'content': 'x' * 1001}]):
-            self.assertEqual(self.request('/api/feedback', {'situation': situation, 'messages': invalid})[0], 400)
-        self.assertEqual(self.request('/api/practice', {'situation': situation, 'messages': [{'role': 'user', 'content': 'x'}] * 31})[0], 400)
+            self.assertEqual(self.client.post('/api/feedback', json={'situation': '친구', 'messages': invalid}).status_code, 400)
+        self.assertEqual(self.client.post('/api/practice', json={'situation':'친구','messages':[{'role':'user','content':'x'}] * 31}).status_code, 400)
 
-    @patch.dict(os.environ, {'OPENAI_API_KEY': ''})
-    def test_maximum_length_message_can_continue_and_get_feedback(self):
-        messages = [{'role': 'user', 'content': '?' * 1000}]
-        status, first = self.request('/api/practice', {'situation': '??', 'messages': messages})
-        self.assertEqual(status, 200)
-        self.assertLessEqual(len(first['reply']), 1000)
-        messages.extend([{'role': 'assistant', 'content': first['reply']},
-                         {'role': 'user', 'content': '????'}])
-        status, second = self.request('/api/practice', {'situation': '??', 'messages': messages})
-        self.assertEqual(status, 200)
-        messages.append({'role': 'assistant', 'content': second['reply']})
-        self.assertEqual(self.request('/api/feedback', {'situation': '??', 'messages': messages})[0], 200)
+    @patch('backend.server.urlopen', side_effect=AssertionError('Demo must not call an external AI service'))
+    def test_demo_has_no_external_ai_calls(self, _mock):
+        payload = {'situation': '친구와 대화', 'messages': [{'role': 'user', 'content': '안녕'}]}
+        self.assertEqual(self.client.post('/api/prepare', json={'situation': payload['situation']}).json()['mode'], 'demo')
+        self.assertEqual(self.client.post('/api/practice', json=payload).json()['mode'], 'demo')
+        self.assertEqual(self.client.post('/api/feedback', json=payload).json()['mode'], 'demo')
 
-    def test_missions_persist_and_reject_blanks(self):
-        before = self.request('/api/missions')[1]['missions']
-        for data in ({'mission': '', 'note': 'note'}, {'mission': 'mission', 'note': '  '}):
-            self.assertEqual(self.request('/api/missions', data)[0], 400)
-        self.assertEqual(self.request('/api/missions')[1]['missions'], before)
-        status, created = self.request('/api/missions', {'mission': '인사하기', 'note': '용기를 냈어요'})
-        self.assertEqual(status, 201)
-        self.assertEqual(self.request('/api/missions')[1]['missions'][0], created['mission'])
-        with server.connect() as db:
-            self.assertEqual(db.execute('SELECT note FROM missions WHERE id = ?', (created['mission']['id'],)).fetchone()['note'], '용기를 냈어요')
+    def test_local_missions_persist_and_invalid_input_does_not_write(self):
+        self.assertEqual(self.client.get('/api/config').json()['storage'], 'local')
+        self.assertEqual(self.client.post('/api/missions', json={'mission':'','note':'내용'}).status_code, 400)
+        self.assertEqual(self.client.post('/api/missions', json={'mission':'인사','note':'  '}).status_code, 400)
+        self.assertEqual(self.client.get('/api/missions').json()['missions'], [])
+        created = self.client.post('/api/missions', json={'mission':'인사하기','note':'용기를 냈어요'})
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(self.client.get('/api/missions').json()['missions'][0], created.json()['mission'])
+        mission_id = created.json()['mission']['id']
+        self.assertEqual(self.client.delete(f'/api/missions/{mission_id}').status_code, 200)
+        self.assertEqual(self.client.get('/api/missions').json()['missions'], [])
+        self.assertEqual(self.client.delete(f'/api/missions/{mission_id}').status_code, 404)
 
-    @patch.dict(os.environ, {'OPENAI_API_KEY': 'secret-test-key'})
-    @patch.object(server.urllib.request, 'urlopen', side_effect=OSError('secret-test-key'))
-    def test_provider_failure_falls_back_without_key(self, _):
-        result = server.generate('prepare', '인사')
-        self.assertEqual(result['mode'], 'demo')
-        self.assertNotIn('secret-test-key', json.dumps(result))
+    def test_hosted_storage_is_required_and_secrets_are_not_exposed(self):
+        with patch.dict(os.environ, {'VERCEL':'1'}):
+            self.assertEqual(self.client.get('/api/config').status_code, 503)
+            self.assertEqual(self.client.get('/api/missions').status_code, 503)
+        with patch.dict(os.environ, {'SUPABASE_URL':'https://demo.supabase.co','SUPABASE_PUBLISHABLE_KEY':'sb_secret_not-public'}):
+            response = self.client.get('/api/config')
+            self.assertEqual(response.status_code, 503)
+            self.assertNotIn('sb_secret', response.text)
 
-    @patch.dict(os.environ, {'OPENAI_API_KEY': 'secret-test-key'})
-    @patch.object(server.urllib.request, 'urlopen')
-    def test_valid_provider_response_is_labeled_ai(self, mocked):
-        import io
-        content = json.dumps({'choices': [{'message': {'content': json.dumps({'reply': '반가워요'})}}]}).encode()
-        mocked.return_value.__enter__.return_value = io.BytesIO(content)
-        self.assertEqual(server.generate('practice', '인사', [{'role': 'user', 'content': '안녕'}]), {'reply': '반가워요', 'mode': 'ai'})
+    @patch('backend.server.urlopen')
+    def test_supabase_forwards_user_token_and_omits_user_id(self, mock_urlopen):
+        with patch.dict(os.environ, {'SUPABASE_URL':'https://demo.supabase.co','SUPABASE_PUBLISHABLE_KEY':'sb_publishable_demo'}):
+            self.assertEqual(self.client.get('/api/missions').status_code, 401)
+            row = {'id':1,'mission':'인사','note':'기록','created_at':'2026-01-01T00:00:00Z'}
+            mock_urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps([row]).encode())
+            response = self.client.post('/api/missions', headers={'Authorization':'Bearer user-token'}, json={'mission':'인사','note':'기록'})
+            self.assertEqual(response.status_code, 201)
+            sent = mock_urlopen.call_args.args[0]
+            self.assertEqual(sent.get_header('Authorization'), 'Bearer user-token')
+            self.assertNotIn('user_id', json.loads(sent.data))
+            mock_urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps([row]).encode())
+            self.assertEqual(self.client.get('/api/missions', headers={'Authorization':'Bearer user-token'}).json()['missions'], [row])
+            mock_urlopen.return_value.__enter__.return_value = io.BytesIO(json.dumps([row]).encode())
+            self.assertEqual(self.client.delete('/api/missions/1', headers={'Authorization':'Bearer user-token'}).status_code, 200)
+            self.assertEqual(mock_urlopen.call_args.args[0].get_method(), 'DELETE')
+            self.assertIn('id=eq.1', mock_urlopen.call_args.args[0].full_url)
+            self.assertEqual(self.client.delete('/api/missions/1').status_code, 401)
 
 
 if __name__ == '__main__':

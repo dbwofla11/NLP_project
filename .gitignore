@@ -148,3 +148,9 @@ __pycache__/
 *.db
 *.db-journal
 *.sqlite3
+
+# Local development environments and generated data
+.venv*/
+.deps/
+.env.local
+.vercel/
