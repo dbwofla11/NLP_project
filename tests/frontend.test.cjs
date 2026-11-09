@@ -33,16 +33,18 @@ const document = {
 const fetch = async (url, options = {}) => {
   const data = options.body ? JSON.parse(options.body) : {};
   let body;
-  if (url === '/api/prepare') body = {opening:'안녕하세요', topic:'공통 관심사', followup:'어떻게 시작했어요?', mode:'demo'};
+  if (url === '/api/config') body = {storage:'local'};
+  else if (url === '/api/prepare') body = {opening:'안녕하세요', topic:'공통 관심사', followup:'어떻게 시작했어요?', mode:'demo'};
   else if (url === '/api/practice') body = {reply:`${data.messages.at(-1).content} 반가워요`, mode:'demo'};
   else if (url === '/api/feedback') body = {strength:'생각을 전했어요', suggestion:'열린 질문을 해보세요', retry:'어땠어요?', mode:'demo'};
+  else if (url.startsWith('/api/missions/') && options.method === 'DELETE') { records.splice(0, 1); body = {deleted:true}; }
   else if (url === '/api/missions' && options.method === 'POST') { records.unshift({id:records.length+1, ...data, created_at:'2026-01-01'}); body = {mission: records[0]}; }
   else if (url === '/api/missions') body = {missions:records};
   else throw new Error(`Unexpected endpoint ${url}`);
   return {ok:true, json:async () => body};
 };
 const location = {hash:''};
-const context = {document, fetch, location, history:{replaceState(_a,_b,hash){location.hash=hash;}}, window:{scrollTo(){}, addEventListener(){}}, Event:class {constructor(type){this.type=type;}}, console};
+const context = {document, fetch, location, history:{replaceState(_a,_b,hash){location.hash=hash;}}, window:{scrollTo(){}, addEventListener(){}, confirm(){return true;}}, Event:class {constructor(type){this.type=type;}}, console};
 vm.runInNewContext(script, context);
 (async () => {
   const get = id => ids.get(id);
@@ -76,5 +78,7 @@ vm.runInNewContext(script, context);
   assert.equal(records[0].note, '먼저 인사했어요');
   assert.match(get('mission-success').textContent, /기록/);
   assert.equal(get('mission-list').children[0].children[2].textContent, '먼저 인사했어요');
+  await get('mission-list').children[0].children[3].trigger('click');
+  assert.equal(records.length, 0);
   console.log('PASS: prepare, suggestion tabs, navigation, two practice turns, feedback and mission recording');
 })().catch(error => { console.error(error); process.exitCode = 1; });

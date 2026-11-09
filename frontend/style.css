@@ -18,3 +18,5 @@
 .practice-help{margin:-5px 0 24px;padding:16px;border-radius:10px;background:#fff5e5;border:1px solid #ffe0ad}
 .practice-help strong{font-size:13px;color:#81500e}.practice-help p{font-size:11px;color:#88755b;margin:4px 0 9px}.practice-help button{padding:0;border:0;background:transparent;color:#ac6500;font-size:11px;font-weight:800}
 @media(max-width:360px){.menu-overview{padding:16px 18px}.menu-card{gap:7px}.menu-copy strong{font-size:11px}.menu-copy small{font-size:9px}.menu-number{width:26px;height:26px}}
+.demo-notice{padding:10px 25px;background:#fff3df;color:#81500e;font-size:11px;font-weight:700;border-bottom:1px solid #f8e1bf}.storage-notice{font-size:11px;line-height:1.6;color:#777;margin:14px 0 0}
+.delete-mission{margin-top:9px;padding:3px 0;border:0;background:transparent;color:#915b19;font-size:11px;text-decoration:underline}.delete-mission:hover{color:#b94718}

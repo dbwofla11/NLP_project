@@ -15,14 +15,71 @@ const element = (tag, className, value) => {
   if (value !== undefined) el.textContent = value;
   return el;
 };
-async function api(path, data) {
-  const response = await fetch(path, data === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+let configPromise;
+let sessionPromise;
+const sessionKey = 'daon-demo-session-v1';
+async function getConfig() {
+  if (!configPromise) {
+    configPromise = fetch('/api/config').then(async response => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || '저장소 설정을 불러오지 못했어요.');
+      $('storage-notice').textContent = body.storage === 'supabase'
+        ? '이 브라우저에 연결된 익명 기록입니다. 브라우저 데이터를 지우면 기록에 다시 접근할 수 없어요.'
+        : '로컬 시연 모드: 이 컴퓨터의 공용 데이터베이스에 저장됩니다.';
+      return body;
+    }).catch(error => { configPromise = null; throw error; });
+  }
+  return configPromise;
+}
+async function getSession(config, allowCreate = true) {
+  if (!allowCreate) {
+    try { if (!localStorage.getItem(sessionKey)) return null; }
+    catch { throw new Error('저장된 사용자 연결을 읽지 못했어요.'); }
+  }
+  if (sessionPromise) return sessionPromise;
+  sessionPromise = (async () => {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(sessionKey) || 'null'); }
+    catch { throw new Error('저장된 사용자 연결을 읽지 못했어요.'); }
+    if (saved && saved.access_token && saved.expires_at > Date.now() / 1000 + 60) return saved;
+    const refreshing = !!saved;
+    if (refreshing && !saved.refresh_token) throw new Error('사용자 연결을 복구할 수 없어요.');
+    const endpoint = refreshing ? '/auth/v1/token?grant_type=refresh_token' : '/auth/v1/signup';
+    const response = await fetch(config.url + endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', apikey: config.publishable_key},
+      body: JSON.stringify(refreshing ? {refresh_token: saved.refresh_token} : {})
+    });
+    if (!response.ok) throw new Error('사용자 연결을 만들거나 복구하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    const session = await response.json();
+    if (!session.access_token || !session.refresh_token) throw new Error('사용자 연결 응답을 확인해 주세요.');
+    if (!session.expires_at) session.expires_at = Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+    try { localStorage.setItem(sessionKey, JSON.stringify(session)); }
+    catch { throw new Error('브라우저 저장 공간을 사용할 수 없어 기록을 저장할 수 없어요.'); }
+    return session;
+  })();
+  try { return await sessionPromise; } finally { sessionPromise = null; }
+}
+async function api(path, data, method, allowCreate = true) {
+  const headers = {};
+  if (path === '/api/missions' || path.startsWith('/api/missions/')) {
+    const config = await getConfig();
+    if (config.storage === 'supabase') {
+      const session = await getSession(config, allowCreate);
+      if (!session) return {missions: []};
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+  }
+  const options = {headers};
+  if (method) options.method = method;
+  if (data !== undefined) { options.method = 'POST'; headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(data); }
+  const response = await fetch(path, options);
   let body;
   try { body = await response.json(); } catch { throw new Error('서버 응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'); }
   if (!response.ok) throw new Error(body.error || '요청을 처리하지 못했어요. 다시 시도해 주세요.');
   return body;
 }
-function modeLabel(mode) { return mode === 'ai' ? 'AI 응답' : '데모 응답'; }
+function modeLabel() { return '예시 응답'; }
 function setBusy(button, isBusy, label) { button.disabled = isBusy; button.textContent = isBusy ? '잠시만 기다려 주세요…' : label; }
 function showScreen(name, updateHash = true) {
   if (!screens.includes(name)) name = 'prepare';
@@ -146,11 +203,22 @@ function renderMissions(missions) {
   for (const mission of missions) {
     const item = element('div', 'history-item');
     item.append(element('strong', '', mission.mission), element('time', '', String(mission.created_at).slice(0, 10)), element('p', '', mission.note));
+    const remove = element('button', 'delete-mission', '기록 삭제');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `${mission.mission} 기록 삭제`);
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('이 기록을 삭제할까요? 삭제 후에는 복구할 수 없어요.')) return;
+      remove.disabled = true; $('mission-error').textContent = ''; $('mission-success').textContent = '';
+      try { await api(`/api/missions/${encodeURIComponent(mission.id)}`, undefined, 'DELETE'); await loadMissions(); $('mission-success').textContent = '기록을 삭제했어요.'; }
+      catch (error) { $('mission-error').textContent = error.message; }
+      finally { remove.disabled = false; }
+    });
+    item.append(remove);
     list.append(item);
   }
 }
 async function loadMissions() {
-  try { const data = await api('/api/missions'); renderMissions(data.missions); }
+  try { const data = await api('/api/missions', undefined, undefined, false); renderMissions(data.missions); }
   catch (error) { $('mission-list').replaceChildren(element('div', 'list-empty', `기록을 불러오지 못했어요. ${error.message}`)); }
 }
 $('save-mission').addEventListener('click', async () => {
