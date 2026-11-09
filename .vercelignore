@@ -1,0 +1,14 @@
+.git
+.tools
+.supabase-tools
+.deps
+.venv*
+.env*
+__pycache__
+*.db
+*.db-journal
+*.pyc
+tests
+ideas
+docs
+supabase

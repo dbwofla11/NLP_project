@@ -154,3 +154,5 @@ __pycache__/
 .deps/
 .env.local
 .vercel/
+.tools/
+.supabase-tools/
