@@ -140,4 +140,33 @@ $('feedback-button').addEventListener('click', async () => {
   } catch (error) { if (version === conversationVersion) $('practice-error').textContent = error.message; }
   finally { if (version === conversationVersion) { busy = false; $('send-button').disabled = false; setBusy($('feedback-button'), false, '대화 피드백 받기 →'); } }
 });
+function renderMissions(missions) {
+  const list = $('mission-list'); list.replaceChildren();
+  if (!missions.length) { list.append(element('div', 'list-empty', '아직 기록이 없어요. 첫 번째 작은 걸음을 남겨보세요.')); return; }
+  for (const mission of missions) {
+    const item = element('div', 'history-item');
+    item.append(element('strong', '', mission.mission), element('time', '', String(mission.created_at).slice(0, 10)), element('p', '', mission.note));
+    list.append(item);
+  }
+}
+async function loadMissions() {
+  try { const data = await api('/api/missions'); renderMissions(data.missions); }
+  catch (error) { $('mission-list').replaceChildren(element('div', 'list-empty', `기록을 불러오지 못했어요. ${error.message}`)); }
+}
+$('save-mission').addEventListener('click', async () => {
+  const selected = document.querySelector('input[name="mission"]:checked');
+  const note = $('note').value.trim(); $('mission-error').textContent = ''; $('mission-success').textContent = '';
+  if (!selected) { $('mission-error').textContent = '미션을 선택해 주세요.'; return; }
+  if (!note) { $('mission-error').textContent = '경험을 한 문장 이상 기록해 주세요.'; $('note').focus(); return; }
+  const version = missionDraftVersion;
+  setBusy($('save-mission'), true, '나의 경험 기록하기 →');
+  try {
+    await api('/api/missions', {mission: selected.value, note});
+    if (version === missionDraftVersion) { $('note').value = ''; $('note').dispatchEvent(new Event('input')); selected.checked = false; }
+    $('mission-success').textContent = '오늘의 작은 걸음을 기록했어요.';
+    await loadMissions();
+  } catch (error) { $('mission-error').textContent = error.message; }
+  finally { setBusy($('save-mission'), false, '나의 경험 기록하기 →'); }
+});
 showScreen(location.hash.slice(1) || 'prepare', false);
+loadMissions();
