@@ -49,6 +49,7 @@ button:disabled {
 }
 
 .app-shell {
+  --app-frame-gap: 0px;
   --gutter: clamp(16px, 5vw, 24px);
   position: relative;
   display: flex;
@@ -332,8 +333,7 @@ button[aria-current="page"] .tab-chat::after { background: #ebf1ff; }
 }
 
 .app-shell.clarification-shell {
-  --clarification-frame-gap: 0px;
-  height: calc(min(100dvh, var(--clarification-visible-height, 100dvh)) - var(--clarification-frame-gap));
+  height: calc(min(100dvh, var(--clarification-visible-height, 100dvh)) - var(--app-frame-gap));
   min-height: 0;
 }
 
@@ -462,8 +462,7 @@ button[aria-current="page"] .tab-chat::after { background: #ebf1ff; }
 
 @media (min-width: 540px) {
   body { padding: 28px 16px; }
-  .app-shell { min-height: calc(100svh - 56px); border: 1px solid var(--line); border-radius: 25px; box-shadow: 0 12px 44px #23324c15; }
-  .app-shell.clarification-shell { --clarification-frame-gap: 56px; }
+  .app-shell { --app-frame-gap: 56px; min-height: calc(100svh - var(--app-frame-gap)); border: 1px solid var(--line); border-radius: 25px; box-shadow: 0 12px 44px #23324c15; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button { transition: background-color .15s, border-color .15s; }

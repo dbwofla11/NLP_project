@@ -15,11 +15,16 @@
       <span class="hint">예시 대화</span>
     </header>
     <section class="screen feedback-screen">
-      <div id="feedback-coach"></div>
-      <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
-      <div class="feedback-actions">
-        <button type="button" id="open-transcript">대화 전체 돌아보기</button>
-        <button type="button" class="primary" id="open-completion">돌아보기 마치기</button>
+      <div class="feedback-content" role="region" aria-label="다온 코치의 피드백" tabindex="0">
+        <div id="feedback-coach"></div>
+        <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
+      </div>
+      <div class="feedback-dock">
+        <div class="coach-topics" role="group" aria-label="피드백 항목" hidden></div>
+        <div class="feedback-actions">
+          <button type="button" id="open-transcript">대화 전체 돌아보기</button>
+          <button type="button" class="primary" id="open-completion">돌아보기 마치기</button>
+        </div>
       </div>
     </section>
     <dialog class="feedback-preview-dialog" id="preview-transcript" aria-labelledby="preview-transcript-title">
@@ -42,13 +47,13 @@
       perspective: '서운한 마음은 그대로 두어도 괜찮아요. 그러면서 친구에게 어떤 사정이 있었는지 물어볼 수도 있고요.',
       nextOptions: '다음에 비슷한 일이 생기면 이렇게 말해 볼까요? 약속이 바뀌면 나한테 조금 일찍 알려 줄 수 있어?',
     };
-    const coach = document.getElementById('feedback-coach');
+    const screen = document.querySelector('.feedback-screen');
     const transcript = document.getElementById('preview-transcript');
     const completion = document.getElementById('preview-completion');
-    feedbackCard.mount(coach, exampleFeedback);
+    feedbackCard.mount(screen, exampleFeedback);
     document.getElementById('open-transcript').onclick = () => transcript.showModal();
     document.getElementById('open-completion').onclick = () => completion.showModal();
-    completion.addEventListener('close', () => feedbackCard.mount(coach, exampleFeedback));
+    completion.addEventListener('close', () => feedbackCard.mount(screen, exampleFeedback));
   </script>
 </body>
 </html>

@@ -80,7 +80,33 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 410);
   await click('마치기');await page.locator('#thought').fill('다른 사정이 있었을 수도 있겠네요.');await click('대화 전체 돌아보기');await title('대화 전체 기록');
   assert.match(await page.locator('.transcript').innerText(),/내 마음을 이해/);await click('돌아보기로');assert.equal(await page.locator('#thought').inputValue(),'다른 사정이 있었을 수도 있겠네요.');await snapshot('06-reflection');
-  await click('피드백 보기');await title('대화 피드백');await snapshot('07-feedback');await click('돌아보기 마치기');await title('나의 대화');
+  await page.route('**/feedback/generations', async route => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.feedback.response = '연습 상대의 대답을 살펴봤어요.\n'.repeat(36) + '피드백 마지막 문장';
+    await route.fulfill({response,json:payload});
+  });
+  await click('피드백 보기');await title('대화 피드백');await page.unroute('**/feedback/generations');
+  await snapshot('07-feedback');
+  await page.setViewportSize({width:320,height:455});
+  const feedbackContent = page.getByRole('region',{name:'다온 코치의 피드백'});
+  const feedbackButtons = () => page.locator('.feedback-dock button').evaluateAll(buttons =>
+    buttons.map(button => button.getBoundingClientRect().top));
+  const initialFeedbackButtons = await feedbackButtons();
+  await page.waitForFunction(() => document.querySelector('.feedback-dock').getBoundingClientRect().bottom === innerHeight);
+  await click('상대 반응');
+  assert.match(await feedbackContent.locator('.coach-message p').innerText(), /피드백 마지막 문장$/);
+  assert.deepEqual(await feedbackButtons(),initialFeedbackButtons);
+  assert.equal(await feedbackContent.evaluate(content => {
+    content.scrollTop = content.scrollHeight;
+    return content.scrollTop > 0 && content.scrollHeight - content.clientHeight - content.scrollTop < 2;
+  }),true);
+  assert.equal(await page.evaluate(() => window.scrollY),0);
+  assert.deepEqual(await feedbackButtons(),initialFeedbackButtons);
+  await click('다른 관점');
+  assert.equal(await page.getByRole('button',{name:'다른 관점',pressed:true}).isVisible(),true);
+  assert.deepEqual(await feedbackButtons(),initialFeedbackButtons);
+  await click('돌아보기 마치기');await title('나의 대화');
   assert.equal((await sessions())[0].status,'completed');await snapshot('08-home-completed');await click('대화와 피드백 보기');await title('대화 피드백');assert.equal((await sessions())[0].status,'completed');
   await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
   console.log('PASS: full six-step browser flow, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');

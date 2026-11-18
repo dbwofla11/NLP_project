@@ -170,6 +170,23 @@ function clarificationContent(session, alerts, saveStatus, modeBadge) {
     </div>`;
 }
 
+function feedbackContent(session, alerts, saveStatus, modeBadge) {
+  return `<div class="feedback-content" role="region" aria-label="다온 코치의 피드백" tabindex="0">
+      ${alerts}
+      <div id="feedback-coach"></div>
+      <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
+      ${modeBadge}
+      ${saveStatus}
+    </div>
+    <div class="feedback-dock">
+      <div class="coach-topics" role="group" aria-label="피드백 항목" hidden></div>
+      <div class="feedback-actions">
+        ${go('transcript','대화 전체 돌아보기')}
+        ${session.status === 'completed' ? go('home','홈 화면 가기','primary') : button('complete','돌아보기 마치기','primary')}
+      </div>
+    </div>`;
+}
+
 function practiceContent(session, draft) {
   const messages = session.practice.messages;
   const lastMessage = messages.at(-1);
@@ -248,13 +265,6 @@ function content(){
       <label class="field" for="thought">떠오른 생각<textarea id="thought" placeholder="편하게 적어 보세요" rows="3">${escape(d.thought ?? s.reflection.thought)}</textarea></label>
       <div class="actions">${button('feedback','피드백 보기','primary')}</div>`;
   }
-  if (screen === 'feedback') return `
-    <div id="feedback-coach"></div>
-    <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
-    <div class="feedback-actions">
-      ${go('transcript','대화 전체 돌아보기')}
-      ${s.status === 'completed' ? go('home','홈 화면 가기','primary') : button('complete','돌아보기 마치기','primary')}
-    </div>`;
   if (screen === 'me') return `<div class="card profile-card">
     <span class="profile-avatar" aria-hidden="true">나</span>
     <div><h2>${escape(account.name)}</h2><p class="hint">${escape(account.email)}</p></div>
@@ -287,9 +297,10 @@ function render(speakingReplyId = null){
   const oldLog = app.querySelector('.clarification-log');
   const oldScroll = oldLog?.scrollTop;
   const isClarification = screen === 'clarification';
+  const isFeedback = screen === 'feedback';
   const enteringPractice = screen === 'practice' && !app.classList.contains('practice-shell');
   app.classList.toggle('clarification-shell', isClarification);
-  app.classList.toggle('feedback-shell', screen === 'feedback');
+  app.classList.toggle('feedback-shell', isFeedback);
   app.classList.toggle('practice-shell', screen === 'practice');
   const hasTabs = account && ['home','me'].includes(screen);
   app.classList.toggle('has-main-tabs', Boolean(hasTabs));
@@ -315,13 +326,13 @@ function render(speakingReplyId = null){
     </header>
     <section class="screen ${screenStyle}" aria-busy="${busy}">
       ${isClarification ? clarificationContent(active, pending + error, saveStatus, modeBadge)
+        : isFeedback ? feedbackContent(active, pending + readOnly + error, saveStatus, modeBadge)
         : pending + readOnly + content() + error + modeBadge}
     </section>
-    ${isClarification ? '' : saveStatus}
+    ${isClarification || isFeedback ? '' : saveStatus}
     ${hasTabs ? mainTabs() : ''}`;
   app.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();run(()=>act(screen==='signup'||screen==='login'?'auth':screen==='profile'?'profile-save':'password-save'));}));
-  const coach = document.getElementById('feedback-coach');
-  if (coach) feedbackCard.mount(coach, active.feedback);
+  if (isFeedback) feedbackCard.mount(app.querySelector('.feedback-screen'), active.feedback);
   if (speakingReplyId || (enteringPractice && !active.practice.messages.length)) {
     const encounter = app.querySelector('.practice-encounter');
     if (speakingReplyId) encounter.scrollIntoView({ block: 'nearest' });
