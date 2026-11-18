@@ -126,7 +126,20 @@ button:disabled {
   padding: 8px max(var(--gutter), env(safe-area-inset-right)) 16px max(var(--gutter), env(safe-area-inset-left));
 }
 
-.has-main-tabs .screen { flex: 1; }
+.app-shell.has-main-tabs {
+  height: calc(100dvh - var(--app-frame-gap));
+  min-height: 0;
+}
+
+.has-main-tabs > .screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.has-main-tabs > .screen > * { flex-shrink: 0; }
+.has-main-tabs > .screen:focus-visible { outline: 2px solid #697fc3; outline-offset: -2px; }
 
 .screen h2, .screen h3, .screen p { margin: 0; overflow-wrap: anywhere; }
 .screen h2 { font-size: 22px; line-height: 1.35; letter-spacing: -.035em; word-break: keep-all; }
@@ -243,9 +256,7 @@ form { display: grid; gap: 14px; }
 .auth-actions { padding-top: 0; }
 
 .main-tabs {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
+  flex: none;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;

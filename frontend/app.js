@@ -324,7 +324,7 @@ function render(speakingReplyId = null){
       ${showMenu ? button('menu','···','menu-button',`aria-label="더보기 메뉴" aria-expanded="${menuOpen}"`) : ''}
       ${menuOpen ? `<nav class="menu" id="menu" aria-label="더보기">${go('home','홈 화면 가기')}${go('me','마이페이지 설정')}</nav>` : ''}
     </header>
-    <section class="screen ${screenStyle}" aria-busy="${busy}">
+    <section class="screen ${screenStyle}" aria-busy="${busy}"${hasTabs ? ' aria-label="본문" tabindex="0"' : ''}>
       ${isClarification ? clarificationContent(active, pending + error, saveStatus, modeBadge)
         : isFeedback ? feedbackContent(active, pending + readOnly + error, saveStatus, modeBadge)
         : pending + readOnly + content() + error + modeBadge}

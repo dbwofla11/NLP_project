@@ -109,5 +109,32 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('돌아보기 마치기');await title('나의 대화');
   assert.equal((await sessions())[0].status,'completed');await snapshot('08-home-completed');await click('대화와 피드백 보기');await title('대화 피드백');assert.equal((await sessions())[0].status,'completed');
   await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
+  await page.route('**/api/v1/sessions', async route => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const completed = payload.data[0];
+    payload.data = Array.from({length: 12}, (_, index) => ({...completed,sessionId: `fixture-${index}`}));
+    await route.fulfill({response,json:payload});
+  });
+  await click('홈 화면 가기');
+  const mainTabs = page.getByRole('navigation',{name:'주요 메뉴'});
+  const tabBounds = () => mainTabs.boundingBox();
+  for (const viewport of [{width:360,height:640}, {width:850,height:650}]) {
+    await page.setViewportSize(viewport);
+    const start = await tabBounds();
+    const desktopInset = viewport.width >= 540 ? 29 : 0;
+    assert.equal(start.y + start.height, viewport.height - desktopInset);
+    assert.equal(await page.locator('.home-screen').evaluate(content => {
+      content.scrollTop = content.scrollHeight;
+      return content.scrollTop > 0 && content.scrollHeight - content.clientHeight - content.scrollTop < 2;
+    }),true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight),viewport.height);
+    assert.deepEqual(await tabBounds(),start);
+    await click('마이페이지');await title('마이페이지');
+    assert.deepEqual(await tabBounds(),start);
+    assert.equal(await mainTabs.getByRole('button',{name:'마이페이지'}).getAttribute('aria-current'),'page');
+    await click('나의 대화');await title('나의 대화');
+    assert.deepEqual(await tabBounds(),start);
+  }
   console.log('PASS: full six-step browser flow, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
 }).catch(error=>{console.error(error);process.exitCode=1;});
