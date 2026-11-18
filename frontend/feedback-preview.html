@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8faff">
+  <title>다온 AI · 피드백 미리보기</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/feedback.css">
+</head>
+<body>
+  <main class="app-shell feedback-shell">
+    <header class="header">
+      <h1>대화 피드백</h1>
+      <span class="hint">예시 대화</span>
+    </header>
+    <section class="screen feedback-screen">
+      <div id="feedback-coach"></div>
+      <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
+      <div class="feedback-actions">
+        <button type="button" id="open-transcript">대화 전체 돌아보기</button>
+        <button type="button" class="primary" id="open-completion">돌아보기 마치기</button>
+      </div>
+    </section>
+    <dialog class="feedback-preview-dialog" id="preview-transcript" aria-labelledby="preview-transcript-title">
+      <h2 id="preview-transcript-title">예시 대화 기록</h2>
+      <p><strong>나</strong> · 약속이 갑자기 바뀌어서 서운했어.</p>
+      <p><strong>연습 상대</strong> · 미리 이야기하지 못해서 미안해. 다음엔 더 일찍 알려 줄게.</p>
+      <form method="dialog"><button>피드백으로 돌아가기</button></form>
+    </dialog>
+    <dialog class="feedback-preview-dialog" id="preview-completion" aria-labelledby="preview-completion-title">
+      <h2 id="preview-completion-title">대화 돌아보기를 마쳤어요</h2>
+      <form method="dialog"><button class="primary">처음부터 다시 보기</button></form>
+    </dialog>
+  </main>
+  <script src="/character.js"></script>
+  <script src="/feedback.js"></script>
+  <script>
+    const exampleFeedback = {
+      expression: '갑자기 약속이 바뀌어서 서운했겠어요. 그래도 친구를 탓하기보다, 내가 어떤 기분이었는지 차분히 말해 줬네요.',
+      response: '연습 상대는 미리 말하지 못해서 미안하다고 했어요. 그리고 다음에는 좀 더 일찍 알려 주겠다고 했고요.',
+      perspective: '서운한 마음은 그대로 두어도 괜찮아요. 그러면서 친구에게 어떤 사정이 있었는지 물어볼 수도 있고요.',
+      nextOptions: '다음에 비슷한 일이 생기면 이렇게 말해 볼까요? 약속이 바뀌면 나한테 조금 일찍 알려 줄 수 있어?',
+    };
+    const coach = document.getElementById('feedback-coach');
+    const transcript = document.getElementById('preview-transcript');
+    const completion = document.getElementById('preview-completion');
+    feedbackCard.mount(coach, exampleFeedback);
+    document.getElementById('open-transcript').onclick = () => transcript.showModal();
+    document.getElementById('open-completion').onclick = () => completion.showModal();
+    completion.addEventListener('close', () => feedbackCard.mount(coach, exampleFeedback));
+  </script>
+</body>
+</html>

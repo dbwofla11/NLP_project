@@ -113,11 +113,17 @@ def supabase_missions(config, authorization, payload=None, mission_id=None):
 
 @app.exception_handler(Exception)
 async def server_error(_request: FastAPIRequest, _exc: Exception):
+    if _request.url.path.startswith('/api/v1'):
+        return JSONResponse(status_code=500, content={'error': {'code': 'SERVER_ERROR', 'message': '저장 여부를 확인하지 못했어요. 입력을 유지하고 기록을 다시 열어 주세요.'}})
     return JSONResponse(status_code=500, content={'error': '요청을 처리하지 못했어요.'})
 
 
 @app.exception_handler(HTTPException)
 async def http_error(_request: FastAPIRequest, exc: HTTPException):
+    if _request.url.path.startswith('/api/v1'):
+        import uuid
+        detail = exc.detail if isinstance(exc.detail, dict) else {'code': 'REQUEST_FAILED', 'message': str(exc.detail)}
+        return JSONResponse(status_code=exc.status_code, content={'error': {**detail, 'requestId': uuid.uuid4().hex}})
     return JSONResponse(status_code=exc.status_code, content={'error': exc.detail})
 
 
@@ -202,6 +208,12 @@ def delete_mission(mission_id: int, authorization: str | None = Header(default=N
     return {'deleted': True}
 
 
+try:
+    from .workflow import register
+except ImportError:
+    from workflow import register
+
+workflow_store = register(app, lambda: DB)
 app.mount('/', StaticFiles(directory=str(ROOT / 'frontend'), html=True), name='frontend')
 
 if __name__ == '__main__':

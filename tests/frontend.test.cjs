@@ -1,84 +1,87 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
-const script = fs.readFileSync(path.join(root, 'frontend', 'app.js'), 'utf8');
-class FakeElement {
-  constructor(id = '') { this.id = id; this.value = ''; this.textContent = ''; this.hidden = false; this.disabled = false; this.checked = false; this.dataset = {}; this.style = {}; this.children = []; this.listeners = {}; this.attributes = {}; this.classList = {values: new Set(), toggle(name, state) { if (state) this.values.add(name); else this.values.delete(name); }}; }
-  addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
-  async trigger(name, event = {}) { for (const fn of this.listeners[name] || []) await fn(event); }
-  dispatchEvent(event) { for (const fn of this.listeners[event.type] || []) fn(event); }
-  append(...items) { this.children.push(...items); }
-  replaceChildren(...items) { this.children = items; }
-  setAttribute(name, value) { this.attributes[name] = value; }
-  removeAttribute(name) { delete this.attributes[name]; }
-  closest(selector) { return selector === 'nav' && this.isNav ? {} : null; }
-  focus() {}
-  scrollIntoView() {}
-}
-const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], new FakeElement(match[1])]));
-const go = ['prepare', 'practice', 'feedback', 'missions'].map(name => Object.assign(new FakeElement(), {dataset: {go: name}, isNav: true}));
-const tabs = ['opening', 'topic', 'followup'].map(name => Object.assign(new FakeElement(), {dataset: {suggestion: name}}));
-const presets = [Object.assign(new FakeElement(), {dataset: {preset: '처음 만난 동기에게 인사하기'}})];
-const radios = ['먼저 인사 건네기', '상대에게 질문 하나 건네기'].map(value => Object.assign(new FakeElement(), {value}));
-const records = [];
-const document = {
-  getElementById(id) { assert.ok(ids.has(id), `Missing element: ${id}`); return ids.get(id); },
-  createElement() { return new FakeElement(); },
-  querySelectorAll(selector) { return ({'[data-go]': go, '[data-suggestion]': tabs, '[data-preset]': presets, 'input[name="mission"]': radios})[selector] || []; },
-  querySelector(selector) { if (selector === 'input[name="mission"]:checked') return radios.find(item => item.checked) || null; return null; }
-};
-const fetch = async (url, options = {}) => {
-  const data = options.body ? JSON.parse(options.body) : {};
-  let body;
-  if (url === '/api/config') body = {storage:'local'};
-  else if (url === '/api/prepare') body = {opening:'안녕하세요', topic:'공통 관심사', followup:'어떻게 시작했어요?', mode:'demo'};
-  else if (url === '/api/practice') body = {reply:`${data.messages.at(-1).content} 반가워요`, mode:'demo'};
-  else if (url === '/api/feedback') body = {strength:'생각을 전했어요', suggestion:'열린 질문을 해보세요', retry:'어땠어요?', mode:'demo'};
-  else if (url.startsWith('/api/missions/') && options.method === 'DELETE') { records.splice(0, 1); body = {deleted:true}; }
-  else if (url === '/api/missions' && options.method === 'POST') { records.unshift({id:records.length+1, ...data, created_at:'2026-01-01'}); body = {mission: records[0]}; }
-  else if (url === '/api/missions') body = {missions:records};
-  else throw new Error(`Unexpected endpoint ${url}`);
-  return {ok:true, json:async () => body};
-};
-const location = {hash:''};
-const context = {document, fetch, location, history:{replaceState(_a,_b,hash){location.hash=hash;}}, window:{scrollTo(){}, addEventListener(){}, confirm(){return true;}}, Event:class {constructor(type){this.type=type;}}, console};
-vm.runInNewContext(script, context);
-(async () => {
-  const get = id => ids.get(id);
-  assert.equal(go[0].attributes['aria-current'], 'page');
-  assert.equal(go[0].classList.values.has('active'), true);
-  await get('prepare-button').trigger('click');
-  assert.match(get('prepare-error').textContent, /입력/);
-  await presets[0].trigger('click');
-  await get('prepare-button').trigger('click');
-  assert.equal(get('prepare-result').hidden, false);
-  assert.equal(get('suggestion-text').textContent, '안녕하세요');
-  await tabs[2].trigger('click');
-  assert.equal(get('suggestion-text').textContent, '어떻게 시작했어요?');
-  await go[1].trigger('click');
-  assert.equal(get('screen-practice').hidden, false);
-  assert.equal(go[1].attributes['aria-current'], 'page');
-  assert.equal(go[0].attributes['aria-current'], undefined);
-  assert.equal(go[1].classList.values.has('active'), true);
-  assert.equal(get('practice-help').hidden, true);
-  for (const text of ['안녕하세요', '반가워요']) { get('message').value = text; await get('send-button').trigger('click'); }
-  assert.equal(get('conversation-count').textContent, '2 / 15 회');
-  assert.equal(get('feedback-button').disabled, false);
-  await get('feedback-button').trigger('click');
-  assert.equal(get('screen-feedback').hidden, false);
-  assert.equal(get('feedback-strength').textContent, '생각을 전했어요');
-  await go[3].trigger('click');
-  radios[0].checked = true; await radios[0].trigger('change');
-  get('note').value = '먼저 인사했어요'; await get('note').trigger('input');
-  await get('save-mission').trigger('click');
-  assert.equal(records.length, 1);
-  assert.equal(records[0].note, '먼저 인사했어요');
-  assert.match(get('mission-success').textContent, /기록/);
-  assert.equal(get('mission-list').children[0].children[2].textContent, '먼저 인사했어요');
-  await get('mission-list').children[0].children[3].trigger('click');
-  assert.equal(records.length, 0);
-  console.log('PASS: prepare, suggestion tabs, navigation, two practice turns, feedback and mission recording');
-})().catch(error => { console.error(error); process.exitCode = 1; });
+const {withBrowser,signup,idle}=require('./browser-helper.cjs');
+withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
+  await snapshot('01-login');await signup(page,click);await title('나의 대화');
+  const sessions=async()=> (await (await context.request.get(base+'/api/v1/sessions')).json()).data;
+  assert.equal((await sessions()).length,0);
+  await click('+ 새 대화');assert.equal(await page.getByRole('button',{name:'이야기 시작하기',exact:true}).isDisabled(),true);
+  await page.locator('#concern').fill('  ');assert.equal(await page.getByRole('button',{name:'이야기 시작하기',exact:true}).isDisabled(),true);
+  await snapshot('02-concern-empty');await click('뒤로 가기');assert.equal((await sessions()).length,0);
+  await click('+ 새 대화');await page.locator('#concern').fill('친구가 약속을 취소해서 서운해요.');await click('이야기 시작하기');await title('상황 정리');
+  await page.setViewportSize({width:360,height:620});
+  await page.waitForFunction(()=>document.querySelector('.clarification-dock').getBoundingClientRect().bottom === innerHeight);
+  const summarize = page.getByRole('button',{name:'정리하기',exact:true});
+  assert.equal(await page.locator('#answer').evaluate(input=>getComputedStyle(input).resize),'none');
+  const footerPositions = () => page.evaluate(() => ['#answer','[data-action="summarize"]']
+    .map(selector=>document.querySelector(selector).getBoundingClientRect().top));
+  const initialFooter = await footerPositions();
+  for(const answer of ['당일에 취소했어요','서운하고 화가 났어요','미리 말해주면 좋겠어요']){
+    assert.equal(await summarize.isDisabled(),true);
+    await page.locator('#answer').fill(answer);await click('답변 보내기');
+    assert.deepEqual(await footerPositions(),initialFooter);
+  }
+  assert.equal(await summarize.isEnabled(),true);
+  const conversation = page.locator('.clarification-log');
+  assert.equal(await conversation.evaluate(log=>log.scrollTop>0 && log.scrollHeight-log.clientHeight-log.scrollTop<2),true);
+  await conversation.evaluate(log=>{log.scrollTop=0;});
+  assert.deepEqual(await footerPositions(),initialFooter);
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  await page.setViewportSize({width:360,height:455});
+  await page.waitForFunction(()=>document.querySelector('#answer').getBoundingClientRect().bottom <= innerHeight);
+  await page.setViewportSize({width:410,height:850});
+  await snapshot('03-clarification');await click('정리하기');await title('상황 요약');
+  let saveAttempts=0;
+  await page.route('**/state',async route=>{saveAttempts++;if(saveAttempts===1)await route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:{code:'STORAGE_FAILED',message:'검증용 저장 실패'}})});else await route.continue();});
+  await page.locator('#summary-event').fill('저장 실패에도 유지할 입력');await page.waitForFunction(()=>document.querySelector('#error')?.textContent.includes('저장 실패'));
+  assert.equal(await page.locator('#summary-event').inputValue(),'저장 실패에도 유지할 입력');
+  await page.locator('#summary-event').fill('직접 수정한 사건');await page.waitForTimeout(1000);assert.equal(saveAttempts,1,'A failed save is not retried automatically');
+  await click('저장 다시 시도');assert.equal(saveAttempts,2);await page.unroute('**/state');await click('수정 내용 저장하기');
+  await click('조금 더 이야기하기');await page.reload();await title('상황 정리');await click('저장한 요약 보기');
+  assert.equal(await page.locator('#summary-event').inputValue(),'직접 수정한 사건');await snapshot('04-summary');
+  await click('더보기 메뉴');assert.equal(await page.locator('#menu').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#menu').count(),0);
+  await click('AI와 대화 연습하기');await title('대화 연습');await click('마치기');await title('대화 돌아보기');
+  assert.match(await page.locator('.transcript').innerText(),/아직 대화 기록/);await click('피드백 보기');assert.match(await page.locator('#error').innerText(),/대화 기록이 없어/);
+  await click('뒤로 가기');await title('대화 연습');
+  // Lose a response after the server saved it, then explicitly submit again.
+  let dropped=false;
+  await page.route('**/practice/messages',async route=>{if(!dropped){dropped=true;await route.fetch();await route.abort('failed');}else await route.continue();});
+  await page.locator('#message').fill('내 마음을 이해해 줬으면 좋겠어.');await click('말 건네기');
+  assert.match(await page.locator('#error').innerText(),/서버에 연결/);await click('말 건네기');await page.unroute('**/practice/messages');
+  assert.equal((await sessions())[0].practice.messages.filter(m=>m.role==='user').length,1);
+  await page.locator('.practice-stage .coach-sprite.is-speaking').waitFor();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await page.setViewportSize({ width: 410, height: 850 });
+  await snapshot('05-practice');
+  let releaseReply;
+  const replyGate = new Promise(resolve => { releaseReply = resolve; });
+  await page.route('**/practice/messages', async route => {
+    await replyGate;
+    await route.continue();
+  });
+  await page.locator('#message').fill('<img src=x onerror=alert(1)>');
+  try {
+    await page.getByRole('button', { name: '말 건네기' }).click();
+    await page.locator('.practice-typing').waitFor();
+    assert.equal(await page.locator('.busy-overlay').count(), 0);
+    assert.equal(await page.locator('.practice-line').isVisible(), false);
+  } finally {
+    releaseReply();
+  }
+  await idle(page);
+  await page.unroute('**/practice/messages');
+  await page.locator('.practice-stage .coach-sprite.is-speaking').waitFor();
+  assert.equal(await page.locator('.practice-stage .coach-sprite').count(), 1);
+  assert.equal(await page.locator('.practice-line img').count(), 0);
+  assert.match(await page.locator('.practice-line').innerText(), /img src=x/);
+  assert.equal(await page.locator('.practice-log').isVisible(), false);
+  await page.locator('.practice-history summary').click();
+  assert.equal(await page.locator('.practice-log li:visible').count(), 4);
+  await page.locator('.practice-history summary').click();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 410);
+  await click('마치기');await page.locator('#thought').fill('다른 사정이 있었을 수도 있겠네요.');await click('대화 전체 돌아보기');await title('대화 전체 기록');
+  assert.match(await page.locator('.transcript').innerText(),/내 마음을 이해/);await click('돌아보기로');assert.equal(await page.locator('#thought').inputValue(),'다른 사정이 있었을 수도 있겠네요.');await snapshot('06-reflection');
+  await click('피드백 보기');await title('대화 피드백');await snapshot('07-feedback');await click('돌아보기 마치기');await title('나의 대화');
+  assert.equal((await sessions())[0].status,'completed');await snapshot('08-home-completed');await click('대화와 피드백 보기');await title('대화 피드백');assert.equal((await sessions())[0].status,'completed');
+  await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
+  console.log('PASS: full six-step browser flow, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
+}).catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "다온 AI · 대화 연습",
+  "short_name": "다온 AI",
+  "lang": "ko",
+  "description": "상황을 정리하고 캐릭터와 대화를 연습해요.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#fafafb",
+  "background_color": "#fafafb",
+  "icons": [
+    { "src": "/icons/daon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/daon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/daon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
