@@ -85,6 +85,8 @@ private 스키마를 Data API exposed schemas에 추가하지 않는다. public/
 
 미리보기에는 별도 스키마를 만들고 `DAON_DATABASE_SCHEMA`와 미리보기 역할의 `DAON_DATABASE_URL`을 Vercel Preview에 설정한다. 운영 환경의 기본 스키마는 `daon_private`다. 실제 배포 검증 결과와 남은 운영 설정은 PR에서 확인한다.
 
+Vercel 함수는 서울 Supabase 데이터베이스와 같은 지역인 `icn1`에서 실행하도록 `vercel.json`에 설정한다.
+
 ## 검증
 
 ```powershell
