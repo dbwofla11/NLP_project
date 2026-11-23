@@ -7,7 +7,7 @@ const feedbackCard = {
     const choices = screen.querySelector('.coach-topics');
     const topics = [
       { key: 'expression', label: '내 표현', title: '이렇게 마음을 전했어요' },
-      { key: 'response', label: '상대 반응', title: '연습 상대는 이렇게 답했어요' },
+      { key: 'response', label: '상대 반응', title: '다온이는 이렇게 답했어요' },
       { key: 'perspective', label: '다른 관점', title: '이렇게도 생각해 볼 수 있어요' },
       { key: 'nextOptions', label: '다음 대화', title: '다음엔 이렇게 말해 볼까요?' },
     ].filter(({ key }) => typeof feedback?.[key] === 'string' && feedback[key].trim());

@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/practice.css">
   <script src="/character.js" defer></script>
   <script src="/feedback.js" defer></script>
+  <script src="/report.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/pwa.js" defer></script>
 </head>
@@ -22,5 +23,14 @@
   <main id="app" class="app-shell" aria-label="다온 AI 대화 연습">
     <div class="loading-scene" role="status" aria-live="polite"><div class="loading-character"><img src="/image.png" alt=""></div><p class="loading-title">잠시만 기다려 주세요</p><p class="loading-copy">대화를 준비하고 있어요.</p><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   </main>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <h2 id="delete-title">이 대화를 삭제할까요?</h2>
+    <p id="delete-description"><strong id="delete-session-title"></strong> 대화와 연습 기록, 피드백을 함께 삭제해요.</p>
+    <p class="error" role="alert"></p>
+    <div class="delete-dialog-actions">
+      <button type="button" data-cancel autofocus>취소</button>
+      <button type="button" data-confirm class="danger">삭제하기</button>
+    </div>
+  </dialog>
 </body>
 </html>

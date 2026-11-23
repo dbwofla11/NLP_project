@@ -1,6 +1,8 @@
 'use strict';
 const app=document.getElementById('app');
 const steps=['clarification','summary','practice','reflection','feedback'];
+const journey = ['concern', ...steps];
+const stageNames = ['고민 입력', '상황 정리', '상황 요약', '대화 연습', '생각 돌아보기', '대화 피드백'];
 const names={home:'나의 대화',concern:'상황 정리',clarification:'상황 정리',summary:'상황 요약',practice:'대화 연습',reflection:'대화 돌아보기',feedback:'대화 피드백',transcript:'대화 전체 기록',login:'로그인',signup:'회원가입',me:'마이페이지',profile:'계정 정보 수정',password:'비밀번호 변경',logout:'로그아웃',withdrawal:'회원 탈퇴',report:'상담 전 리포트'};
 const summaryLabels={event:'일어난 일',feelings:'내가 느낀 점',unknowns:'아직 모르는 점',wishes:'내가 바라는 것'};
 const guideMessages={concern:'기억나는 장면부터 적어 주세요. 한두 문장으로 시작해도 괜찮아요.',clarification:'질문에 하나씩 답하면서 어떤 일이 있었는지 정리해 볼게요.'};
@@ -29,7 +31,7 @@ async function api(path,data,method='POST',requestKey){
   }
   return result.data;
 }
-function route(){history.replaceState(null,'',(active&&steps.includes(screen))||screen==='transcript'?`#session/${active.sessionId}/${screen}`:`#${screen}`);}
+function route(){history.replaceState(null,'',active && (steps.includes(screen)||['transcript','report'].includes(screen))?`#session/${active.sessionId}/${screen}`:`#${screen}`);}
 function setActive(value,restoreDrafts=false){active=value;if(restoreDrafts){drafts=structuredClone(value.drafts||{});autoSavePaused=false;}updateSaveStatus();}
 function updateSaveStatus(){const node=document.getElementById('save-status');if(node&&steps.includes(screen))node.innerHTML=escape(saveNote||(active?`마지막 저장 확인 · ${new Date(active.updatedAt).toLocaleTimeString('ko-KR')}`:''))+(autoSavePaused?button('save-draft','저장 다시 시도','small'):'');}
 async function mutation(action,data={},method='POST'){
@@ -62,11 +64,11 @@ async function navigate(target,remember=true){
 }
 function renderMessages(messages){
   if(!messages.length)return '<div class="empty">아직 대화 기록이 없어요.</div>';
-  const assistantLabel = screen === 'clarification' ? '정리 코치' : '연습 상대';
-  return `<div class="messages">${messages.map(message => {
+  const assistantLabel = screen === 'clarification' ? '정리 코치' : '다온이';
+  return `<div class="messages">${messages.map((message, index) => {
     const assistant = message.role === 'assistant';
     return `<div class="message-row ${message.role}">
-      ${assistant ? '<div class="message-avatar"><img src="/image.png" alt=""></div>' : ''}
+      ${assistant ? `<div class="message-avatar">${screen === 'practice' && index === messages.length - 1 ? speakingCharacter.sprite() : '<img src="/image.png" alt="">'}</div>` : ''}
       <div class="message-body">
         <span class="message-label">${assistant ? assistantLabel : '나'}</span>
         <div class="bubble">${escape(message.content)}</div>
@@ -80,17 +82,21 @@ function sessionCard(session, featured = false) {
   const completed = session.status === 'completed';
   const sessionAttribute = `data-session="${escape(session.sessionId)}"`;
   const preview = session.initialConcern?.trim();
-  return `<article class="card session-card${featured ? ' featured-session' : ''}">
+  const index = completed ? journey.length - 1 : journey.indexOf(session.currentStep);
+  const stageLabel = index >= 0 ? `${index + 1}/${journey.length} · ${stageNames[index]}` : '단계 확인 필요';
+  return `<article data-card-id="${escape(session.sessionId)}" class="card session-card${featured ? ' featured-session' : ''}">
     <div class="card-heading">
       <h3 class="session-title">${escape(session.title)}</h3>
       <span class="badge${completed ? ' done' : ''}">${completed ? '완료' : '진행 중'}</span>
     </div>
-    ${featured ? `<p class="hint">현재 단계 · ${names[session.currentStep] || '상황 정리'}</p>
-      <progress value="${session.completedSteps.length}" max="${steps.length}" aria-label="대화 진행 단계"></progress>`
-      : preview && preview !== session.title.trim() ? `<p class="hint session-preview">${escape(preview)}</p>` : ''}
+    <div class="stage-progress"><span>${escape(stageLabel)}</span>
+      <div class="stage-track" aria-hidden="true">${journey.map((_, i) => `<i class="${i < index || completed ? 'passed' : i === index ? 'current' : ''}"></i>`).join('')}</div>
+    </div>
+    ${!featured && preview && preview !== session.title.trim() ? `<p class="hint session-preview">${escape(preview)}</p>` : ''}
     <div class="session-actions">
       ${button('open', completed ? '대화와 피드백 보기' : '이어서 대화하기 →', featured ? 'secondary' : 'small secondary', sessionAttribute)}
       ${completed ? button('report','상담 전 리포트','small text',sessionAttribute) : ''}
+      ${button('delete-session','삭제','small text delete-session',sessionAttribute)}
     </div>
   </article>`;
 }
@@ -187,46 +193,21 @@ function feedbackContent(session, alerts, saveStatus, modeBadge) {
     </div>`;
 }
 
-function practiceContent(session, draft) {
+function practiceContent(session, draft, alerts, saveStatus, modeBadge) {
   const messages = session.practice.messages;
-  const lastMessage = messages.at(-1);
-  const awaitingReply = lastMessage?.role === 'user';
-  const line = awaitingReply ? '아직 이 말에 답하지 못했어요.'
-    : lastMessage?.content ?? '여기 있어요. 어떤 말부터 건네고 싶으세요?';
-  const situation = session.practice.summarySnapshot?.event || session.summary?.event;
-
-  return `<details class="practice-situation">
-      <summary><span class="practice-situation-label">연습 상황</span><span class="practice-situation-title">${escape(session.title)}</span></summary>
-      ${situation ? `<p>${escape(situation)}</p>` : ''}
-      <p class="hint">가상 연습 상대예요. 실제 상대의 마음은 직접 확인해야 해요.</p>
-    </details>
-    <div class="practice-encounter">
-      <div class="practice-stage" aria-hidden="true">${speakingCharacter.sprite()}</div>
-      <div class="coach-bubble practice-dialogue" aria-label="연습 상대의 말">
-        <div class="coach-byline">연습 상대</div>
-        <p class="practice-line" tabindex="0" aria-live="polite">${escape(line)}</p>
-        <p class="practice-typing" role="status" hidden>
-          무슨 말을 건넬지 생각 중이에요
-          <span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        </p>
-        ${awaitingReply ? button('reply','응답 다시 받기','small practice-retry') : ''}
-      </div>
+  const awaitingReply = messages.at(-1)?.role === 'user';
+  return `<div class="clarification-log practice-log" role="region" aria-label="다온이와의 대화" tabindex="0"
+      data-session="${escape(session.sessionId)}" data-last-message="${escape(messages.at(-1)?.id)}">
+      <details class="panel practice-situation"><summary>연습 상황</summary><p>${escape(session.practice.summarySnapshot?.event || session.title)}</p></details>
+      ${modeBadge}
+      ${messages.length ? renderMessages(messages) : renderMessages([{role:'assistant', content:'여기 있어요. 어떤 말부터 건네고 싶으세요?'}])}
+      ${awaitingReply ? button('reply','응답 다시 받기','small secondary practice-retry') : ''}
+      ${alerts}
     </div>
-    <div class="practice-controls">
-      <label for="message">내가 건넬 말</label>
-      <div class="composer practice-composer">
-        <textarea id="message" rows="2" placeholder="상대에게 하고 싶은 말을 적어 보세요" ${awaitingReply ? 'disabled' : ''}>${escape(draft.message || '')}</textarea>
-        ${button('message','말 건네기','primary', !draft.message?.trim() || awaitingReply ? 'disabled' : '')}
-      </div>
-      <div class="practice-tools">
-        <details class="practice-history">
-          <summary>대화 기록</summary>
-          ${messages.length ? `<ol class="practice-log">${messages.map(message => `
-            <li><strong>${message.role === 'user' ? '나' : '연습 상대'}</strong><p>${escape(message.content)}</p></li>
-          `).join('')}</ol>` : '<p class="hint practice-log-empty">아직 나눈 대화가 없어요.</p>'}
-        </details>
-        ${button('practice-finish','마치기','small')}
-      </div>
+    <div class="clarification-dock practice-controls">
+      ${saveStatus}
+      <div class="composer"><textarea id="message" rows="1" aria-label="다온이에게 보낼 메시지" placeholder="다온이에게 메시지 입력" ${awaitingReply ? 'disabled' : ''}>${escape(draft.message || '')}</textarea>
+        ${button('message','보내기','primary', !draft.message?.trim() || awaitingReply ? 'disabled' : '')}</div>
     </div>`;
 }
 
@@ -252,18 +233,25 @@ function content(){
         <div class="action-row">${button('summary-save','수정 내용 저장하기','secondary')}${go('clarification','조금 더 이야기하기','secondary')}</div>
       </div>`;
   }
-  if (screen === 'practice') return practiceContent(s, d);
-  if (screen === 'reflection' || screen === 'transcript') {
-    const transcript = `<div class="transcript">${renderMessages(s.practice.messages)}</div>`;
-    if (screen === 'transcript') {
-      const destination = s.status === 'completed' ? 'feedback' : 'reflection';
-      return `${transcript}<div class="actions">${go(destination,destination === 'feedback' ? '피드백으로' : '돌아보기로','secondary')}</div>`;
-    }
-    return `<div class="intro"><h2>대화를 돌아볼까요?</h2><p class="hint">연습하면서 어떤 생각이 들었나요?</p></div>
-      ${transcript}
-      ${go('transcript','대화 전체 돌아보기','secondary')}
-      <label class="field" for="thought">떠오른 생각<textarea id="thought" placeholder="편하게 적어 보세요" rows="3">${escape(d.thought ?? s.reflection.thought)}</textarea></label>
-      <div class="actions">${button('feedback','피드백 보기','primary')}</div>`;
+  if (screen === 'transcript') {
+    const completed = s.status === 'completed';
+    return `<div class="transcript">${renderMessages(s.practice.messages)}</div>
+      <div class="actions">${go(completed ? 'feedback' : 'reflection', completed ? '피드백으로' : '돌아보기로', 'secondary')}</div>`;
+  }
+  if (screen === 'reflection') {
+    const turns = s.practice.messages.filter(message => message.role === 'user');
+    return `<div class="reflection-note">
+      <div class="reflection-recap">
+        <div class="reflection-meta">
+          <span>${turns.length ? `내 마지막 메시지 · 총 ${turns.length}개` : '아직 보낸 메시지가 없어요.'}</span>
+          ${go('transcript','대화 전체 돌아보기','small text')}
+        </div>
+        ${turns.length ? `<blockquote>${escape(turns.at(-1).content)}</blockquote>` : ''}
+      </div>
+      <h2><label for="thought">연습을 마치고<br>어떤 생각이 남았나요?</label></h2>
+      <textarea id="thought" rows="4" placeholder="기억에 남는 말이나 다음에 해 보고 싶은 말을 적어 보세요.">${escape(d.thought ?? s.reflection.thought)}</textarea>
+    </div>
+    <div class="actions">${button('feedback','피드백 보기','primary')}</div>`;
   }
   if (screen === 'me') return `<div class="card profile-card">
     <span class="profile-avatar" aria-hidden="true">나</span>
@@ -279,7 +267,7 @@ function content(){
   if(screen==='password')return `<div class="intro"><h2>비밀번호를 변경해요</h2></div><form id="password-form">${input('currentPassword','현재 비밀번호','password','','','current-password')}${input('newPassword','새 비밀번호','password','',`${config.passwordMinLength||8}자 이상`,'new-password')}${input('passwordConfirmation','새 비밀번호 확인','password','','','new-password')}</form><div class="actions">${button('password-save','비밀번호 변경하기','primary')}</div>`;
   if(screen==='logout')return `<div class="intro"><h2>로그아웃할까요?</h2><p class="hint">저장한 대화는 다음 로그인 후 이어볼 수 있어요.</p></div><div class="actions">${go('me','취소')}${button('logout','로그아웃','primary')}</div>`;
   if(screen==='withdrawal')return `<div class="intro"><h2>회원 탈퇴를 진행할까요?</h2><p class="hint">탈퇴하면 계정과 이 계정에 저장한 대화, 요약, 돌아보기, 피드백을 삭제해요. 삭제 후에는 복구할 수 없어요.</p></div><p class="hint">외부 AI에 이미 전달된 데이터와 백업은 별도 보존 정책이 적용될 수 있어요.</p><div class="actions">${go('me','취소')}${button('withdraw','탈퇴 계속하기','danger')}</div>`;
-  if(screen==='report')return `<div class="panel"><h2>상담에서 나눌 이야기</h2><p class="hint">상담 전 리포트는 후속 기능으로 준비 중이에요.</p></div><p class="hint">지금은 대화와 피드백에서 저장한 내용을 확인할 수 있어요.</p><div class="actions">${go('feedback','대화와 피드백 보기')}${go('home','홈 화면 가기')}</div>`;
+  if(screen==='report')return reportEditor.content();
   return '';
 }
 function fitClarificationViewport(log = app.querySelector('.clarification-log')) {
@@ -293,22 +281,24 @@ function fitClarificationViewport(log = app.querySelector('.clarification-log'))
   if (atBottom) log.scrollTop = log.scrollHeight;
 }
 
-function render(speakingReplyId = null){
+function render(){
   const oldLog = app.querySelector('.clarification-log');
   const oldScroll = oldLog?.scrollTop;
+  const previousTurn = oldLog?.dataset.lastMessage;
   const isClarification = screen === 'clarification';
   const isFeedback = screen === 'feedback';
-  const enteringPractice = screen === 'practice' && !app.classList.contains('practice-shell');
-  app.classList.toggle('clarification-shell', isClarification);
+  const isPractice = screen === 'practice';
+  app.classList.toggle('clarification-shell', isClarification || isPractice);
   app.classList.toggle('feedback-shell', isFeedback);
-  app.classList.toggle('practice-shell', screen === 'practice');
+  app.classList.toggle('practice-shell', isPractice);
+  app.classList.toggle('reflection-shell', screen === 'reflection');
   const hasTabs = account && ['home','me'].includes(screen);
   app.classList.toggle('has-main-tabs', Boolean(hasTabs));
   const showBack = !['home','login'].includes(screen) && (screen !== 'me' || trail.at(-1) !== 'home');
   const showMenu = account && ['summary','practice','reflection','feedback','transcript','report'].includes(screen);
   const screenStyle = ({
     home:'home-screen', login:'auth-screen', signup:'auth-screen',
-    practice:'practice-screen', clarification:'clarification-screen', feedback:'feedback-screen',
+    practice:'clarification-screen practice-screen', clarification:'clarification-screen', feedback:'feedback-screen', reflection:'reflection-screen',
   })[screen] || '';
   const saveStatus = '<div id="save-status" class="save-status" role="status" aria-live="polite"></div>';
   const modeBadge = steps.includes(screen) ? `<span class="mode">${mode()}</span>` : '';
@@ -321,23 +311,20 @@ function render(speakingReplyId = null){
   app.innerHTML = `<header class="header">
       ${showBack ? button('back','‹','back','aria-label="뒤로 가기"') : ''}
       <h1>${names[screen]}</h1>
+      ${isPractice ? button('practice-finish','연습 마치기','small text') : ''}
       ${showMenu ? button('menu','···','menu-button',`aria-label="더보기 메뉴" aria-expanded="${menuOpen}"`) : ''}
       ${menuOpen ? `<nav class="menu" id="menu" aria-label="더보기">${go('home','홈 화면 가기')}${go('me','마이페이지 설정')}</nav>` : ''}
     </header>
     <section class="screen ${screenStyle}" aria-busy="${busy}"${hasTabs ? ' aria-label="본문" tabindex="0"' : ''}>
       ${isClarification ? clarificationContent(active, pending + error, saveStatus, modeBadge)
+        : isPractice ? practiceContent(active, drafts.practice || {}, pending + error, saveStatus, modeBadge)
         : isFeedback ? feedbackContent(active, pending + readOnly + error, saveStatus, modeBadge)
         : pending + readOnly + content() + error + modeBadge}
     </section>
-    ${isClarification || isFeedback ? '' : saveStatus}
+    ${isClarification || isPractice || isFeedback ? '' : saveStatus}
     ${hasTabs ? mainTabs() : ''}`;
   app.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();run(()=>act(screen==='signup'||screen==='login'?'auth':screen==='profile'?'profile-save':'password-save'));}));
   if (isFeedback) feedbackCard.mount(app.querySelector('.feedback-screen'), active.feedback);
-  if (speakingReplyId || (enteringPractice && !active.practice.messages.length)) {
-    const encounter = app.querySelector('.practice-encounter');
-    if (speakingReplyId) encounter.scrollIntoView({ block: 'nearest' });
-    speakingCharacter.play(encounter.querySelector('.coach-sprite'), encounter.querySelector('.practice-line'));
-  }
   if(busy)app.querySelectorAll('button,input,textarea').forEach(node=>node.disabled=true);updateSaveStatus();
   const log = app.querySelector('.clarification-log');
   fitClarificationViewport(log);
@@ -345,6 +332,11 @@ function render(speakingReplyId = null){
     const follow = !oldLog || oldLog.dataset.session !== log.dataset.session
       || oldLog.dataset.lastMessage !== log.dataset.lastMessage || errorMessage;
     log.scrollTop = follow ? log.scrollHeight : oldScroll;
+    if (isPractice && previousTurn !== log.dataset.lastMessage) {
+      const row = log.querySelector('.message-row.assistant:last-child');
+      const sprite = row?.querySelector('.coach-sprite');
+      if (sprite) speakingCharacter.play(sprite, row.querySelector('.bubble'));
+    }
   }
 }
 function formData(id){const form=document.getElementById(id);return form.reportValidity()?Object.fromEntries(new FormData(form)):null;}
@@ -357,7 +349,11 @@ async function act(action,target){
   if(action==='auth'){const data=formData('auth-form');if(!data)return;if(screen==='signup'&&data.password!==data.passwordConfirmation)throw new Error('비밀번호 확인이 일치하지 않아요.');account=await api(`/auth/${screen==='signup'?'sign-up':'login'}`,data);forms={};active=null;drafts={};await navigate('home');return;}
   if(action==='new'){concern='';creationKey=null;await navigate('concern');active=null;drafts={};return;}
   if(action==='open'){await openSession(target.dataset.session);return;}
-  if(action==='report'){await openSession(target.dataset.session);await navigate('report');return;}
+  if(action==='report'){
+    const selected = await api('/sessions/' + encodeURIComponent(target.dataset.session));
+    setActive(selected, true); reportEditor.open(selected); await navigate('report'); return;
+  }
+  if(action.startsWith('report-')) { await reportEditor.act(action,active); return; }
   if(action==='create'){if(!concern.trim())return;creationKey||=key();setActive(await api('/sessions',{initialConcern:concern},'POST',creationKey),true);creationKey=null;drafts={};trail.push('home');screen='clarification';route();await command('clarification/questions');return;}
   if(action==='save-draft'){await saveDraft(true);return;}
   if(action==='question'){await saveDraft(true);await command('clarification/questions');return;}
@@ -380,7 +376,6 @@ async function run(fn, action){
   app.querySelectorAll('form').forEach(form => { forms[screen] = Object.fromEntries(new FormData(form)); });
   const waitingForReply = screen === 'practice' && ['message', 'reply'].includes(action);
   const waitingForQuestion = screen === 'clarification' && ['answer', 'question'].includes(action);
-  const previousMessageId = waitingForReply ? active.practice.messages.at(-1)?.id : null;
   busy = true;
   errorMessage = '';
   app.querySelectorAll('button').forEach(node => node.disabled = true);
@@ -388,12 +383,10 @@ async function run(fn, action){
   section?.setAttribute('aria-busy', 'true');
   if (waitingForReply) {
     section.querySelector('#message').readOnly = true;
-    section.querySelector('.practice-line').hidden = true;
-    section.querySelector('.practice-typing').hidden = false;
-    section.querySelector('.coach-sprite').classList.remove('is-speaking');
-    const retry = section.querySelector('.practice-retry');
-    if (retry) retry.hidden = true;
-    section.querySelector('.practice-dialogue').scrollIntoView({ block: 'nearest' });
+    const log = section.querySelector('.practice-log');
+    if (action === 'message') log.insertAdjacentHTML('beforeend', renderMessages([{role:'user', content:drafts.practice.message}]));
+    log.insertAdjacentHTML('beforeend','<p class="hint practice-typing" role="status">다온이가 답장을 쓰고 있어요…</p>');
+    log.scrollTop = log.scrollHeight;
   } else if (waitingForQuestion) {
     const log = section.querySelector('.clarification-log');
     section.querySelector('#answer').readOnly = true;
@@ -408,20 +401,101 @@ async function run(fn, action){
     errorMessage = error.message;
   } finally {
     busy = false;
-    const last = waitingForReply && screen === 'practice' ? active?.practice.messages.at(-1) : null;
-    render(last?.role === 'assistant' && last.id !== previousMessageId ? last.id : null);
+    render();
   }
 }
 window.visualViewport?.addEventListener('resize', () => fitClarificationViewport());
 
+const deleteDialog = document.getElementById('delete-dialog');
+const confirmDelete = deleteDialog.querySelector('[data-confirm]');
+const cancelDelete = deleteDialog.querySelector('[data-cancel]');
+function askToDelete(id) {
+  const session = sessions.find(item => item.sessionId === id);
+  if (busy || !session || deleteDialog.open) return;
+  deleteDialog.dataset.session = id;
+  deleteDialog.querySelector('#delete-session-title').textContent = session.title;
+  deleteDialog.querySelector('[role="alert"]').textContent = '';
+  deleteDialog.showModal();
+}
+cancelDelete.addEventListener('click', () => deleteDialog.close());
+deleteDialog.addEventListener('cancel', event => {
+  if (confirmDelete.disabled) event.preventDefault();
+});
+confirmDelete.addEventListener('click', async () => {
+  if (confirmDelete.disabled || !deleteDialog.open) return;
+  const id = deleteDialog.dataset.session;
+  confirmDelete.disabled = cancelDelete.disabled = true;
+  confirmDelete.textContent = '삭제 중…';
+  deleteDialog.querySelector('[role="alert"]').textContent = '';
+  try {
+    await api('/sessions/' + encodeURIComponent(id), {}, 'DELETE');
+  } catch (error) {
+    if (screen === 'login') {
+      deleteDialog.close();
+      errorMessage = error.message;
+      route();
+      render();
+      return;
+    }
+    if (error.code !== 'SESSION_NOT_FOUND') {
+      deleteDialog.querySelector('[role="alert"]').textContent = error.message;
+      return;
+    }
+  } finally {
+    confirmDelete.disabled = cancelDelete.disabled = false;
+    confirmDelete.textContent = '삭제하기';
+  }
+  const scroll = app.querySelector('.home-screen')?.scrollTop || 0;
+  sessions = sessions.filter(item => item.sessionId !== id);
+  if (active?.sessionId === id) {
+    active = null;
+    drafts = {};
+    trail = trail.filter(page => !steps.includes(page) && !['transcript','report'].includes(page));
+  }
+  deleteDialog.close();
+  render();
+  const home = app.querySelector('.home-screen');
+  if (home) { home.scrollTop = scroll; home.focus({preventScroll:true}); }
+});
+
+let gesture = null;
+app.addEventListener('pointerdown', event => {
+  const card = event.target.closest('[data-card-id]');
+  if (busy || !card || event.target.closest('button') || !event.isPrimary || event.button !== 0) return;
+  gesture = {id:event.pointerId, card, x:event.clientX, y:event.clientY, offset:0};
+});
+app.addEventListener('pointermove', event => {
+  if (gesture?.id !== event.pointerId) return;
+  const dx = event.clientX - gesture.x, dy = Math.abs(event.clientY - gesture.y);
+  if (dy > 12 && dy > dx) { clearGesture(); return; }
+  if (dx < 8 && !gesture.offset) return;
+  if (!gesture.card.hasPointerCapture(event.pointerId)) gesture.card.setPointerCapture(event.pointerId);
+  gesture.offset = Math.max(0, Math.min(dx, 96));
+  gesture.card.style.transform = `translateX(${gesture.offset}px)`;
+});
+function clearGesture() {
+  if (gesture) gesture.card.style.removeProperty('transform');
+  gesture = null;
+}
+app.addEventListener('pointercancel', clearGesture);
+app.addEventListener('lostpointercapture', event => {
+  if (gesture?.id === event.pointerId && event.target === gesture.card) clearGesture();
+});
+app.addEventListener('pointerup', event => {
+  if (gesture?.id !== event.pointerId) return;
+  const {card, offset} = gesture;
+  clearGesture();
+  if (offset >= 64) askToDelete(card.dataset.cardId);
+});
 app.addEventListener('click', event => {
   const target = event.target.closest('button');
   if (!target || target.disabled) return;
+  if (target.dataset.action === 'delete-session') { askToDelete(target.dataset.session); return; }
   if (target.dataset.go && target.dataset.go !== screen) run(() => navigate(target.dataset.go));
   if (target.dataset.action) run(() => act(target.dataset.action, target), target.dataset.action);
 });
 app.addEventListener('input',event=>{
-  const node=event.target;if(node.id==='concern'){concern=node.value;creationKey=null;const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim();return;}
+  const node=event.target;if(screen==='report'){reportEditor.input(node);return;}if(node.id==='concern'){concern=node.value;creationKey=null;const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim();return;}
   if(!active||!steps.includes(screen))return;const field=node.dataset.summary||({answer:'answer',message:'message',thought:'thought'}[node.id]);if(!field)return;
   if(!drafts[screen])drafts[screen]=screen==='summary'?Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,summaryValues()[k]||''])):{};drafts[screen][field]=node.value;
   const send=app.querySelector(`[data-action="${node.id==='answer'?'answer':'message'}"]`);if(send&&['answer','message'].includes(node.id))send.disabled=!node.value.trim();
@@ -434,4 +508,4 @@ window.addEventListener('beforeunload',event=>{if(active&&steps.includes(screen)
 window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);if(!active||active.status==='completed'||!steps.includes(screen)||autoSavePaused)return;if(JSON.stringify(active.drafts[screen]||{})===JSON.stringify(drafts[screen]||{}))return;
   fetch(`/api/v1/sessions/${active.sessionId}/state`,{method:'PATCH',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','X-Daon-Request':'1'},body:JSON.stringify({step:screen,draft:drafts[screen]||{},expectedVersion:active.version})}).catch(()=>{});
 });
-(async()=>{try{config=await api('/config');account=await api('/me');sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();
+(async()=>{try{config=await api('/config');account=await api('/me');sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);if(location.hash.endsWith('/report') && active.status==='completed'){reportEditor.open(active);screen='report';}else screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();

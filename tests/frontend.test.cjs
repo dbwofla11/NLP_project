@@ -38,16 +38,16 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('조금 더 이야기하기');await page.reload();await title('상황 정리');await click('저장한 요약 보기');
   assert.equal(await page.locator('#summary-event').inputValue(),'직접 수정한 사건');await snapshot('04-summary');
   await click('더보기 메뉴');assert.equal(await page.locator('#menu').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#menu').count(),0);
-  await click('AI와 대화 연습하기');await title('대화 연습');await click('마치기');await title('대화 돌아보기');
-  assert.match(await page.locator('.transcript').innerText(),/아직 대화 기록/);await click('피드백 보기');assert.match(await page.locator('#error').innerText(),/대화 기록이 없어/);
+  await click('AI와 대화 연습하기');await title('대화 연습');await click('연습 마치기');await title('대화 돌아보기');
+  assert.match(await page.locator('.reflection-recap').innerText(),/아직 보낸 메시지/);await click('피드백 보기');assert.match(await page.locator('#error').innerText(),/대화 기록이 없어/);
   await click('뒤로 가기');await title('대화 연습');
   // Lose a response after the server saved it, then explicitly submit again.
   let dropped=false;
   await page.route('**/practice/messages',async route=>{if(!dropped){dropped=true;await route.fetch();await route.abort('failed');}else await route.continue();});
-  await page.locator('#message').fill('내 마음을 이해해 줬으면 좋겠어.');await click('말 건네기');
-  assert.match(await page.locator('#error').innerText(),/서버에 연결/);await click('말 건네기');await page.unroute('**/practice/messages');
+  await page.locator('#message').fill('내 마음을 이해해 줬으면 좋겠어.');await click('보내기');
+  assert.match(await page.locator('#error').innerText(),/서버에 연결/);await click('보내기');await page.unroute('**/practice/messages');
   assert.equal((await sessions())[0].practice.messages.filter(m=>m.role==='user').length,1);
-  await page.locator('.practice-stage .coach-sprite.is-speaking').waitFor();
+  await page.locator('.practice-log .message-avatar .coach-sprite.is-speaking').waitFor();
   await page.setViewportSize({ width: 320, height: 640 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.setViewportSize({ width: 410, height: 850 });
@@ -60,25 +60,22 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   });
   await page.locator('#message').fill('<img src=x onerror=alert(1)>');
   try {
-    await page.getByRole('button', { name: '말 건네기' }).click();
+    await page.getByRole('button', { name: '보내기' }).click();
     await page.locator('.practice-typing').waitFor();
     assert.equal(await page.locator('.busy-overlay').count(), 0);
-    assert.equal(await page.locator('.practice-line').isVisible(), false);
+    assert.equal(await page.locator('.practice-log .message-row.user').count(), 2);
   } finally {
     releaseReply();
   }
   await idle(page);
   await page.unroute('**/practice/messages');
-  await page.locator('.practice-stage .coach-sprite.is-speaking').waitFor();
-  assert.equal(await page.locator('.practice-stage .coach-sprite').count(), 1);
-  assert.equal(await page.locator('.practice-line img').count(), 0);
-  assert.match(await page.locator('.practice-line').innerText(), /img src=x/);
-  assert.equal(await page.locator('.practice-log').isVisible(), false);
-  await page.locator('.practice-history summary').click();
-  assert.equal(await page.locator('.practice-log li:visible').count(), 4);
-  await page.locator('.practice-history summary').click();
+  await page.locator('.practice-log .message-avatar .coach-sprite.is-speaking').waitFor();
+  assert.equal(await page.locator('.practice-log .message-row').count(), 4);
+  assert.equal(await page.locator('.practice-log .bubble img').count(), 0);
+  assert.match(await page.locator('.practice-log .assistant .bubble').last().innerText(), /img src=x/);
+  assert.equal(await page.locator('.practice-log .assistant .message-label').last().innerText(), '다온이');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 410);
-  await click('마치기');await page.locator('#thought').fill('다른 사정이 있었을 수도 있겠네요.');await click('대화 전체 돌아보기');await title('대화 전체 기록');
+  await click('연습 마치기');await page.locator('#thought').fill('다른 사정이 있었을 수도 있겠네요.');await click('대화 전체 돌아보기');await title('대화 전체 기록');
   assert.match(await page.locator('.transcript').innerText(),/내 마음을 이해/);await click('돌아보기로');assert.equal(await page.locator('#thought').inputValue(),'다른 사정이 있었을 수도 있겠네요.');await snapshot('06-reflection');
   await page.route('**/feedback/generations', async route => {
     const response = await route.fetch();
@@ -109,14 +106,62 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('돌아보기 마치기');await title('나의 대화');
   assert.equal((await sessions())[0].status,'completed');await snapshot('08-home-completed');await click('대화와 피드백 보기');await title('대화 피드백');assert.equal((await sessions())[0].status,'completed');
   await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
+  await click('홈 화면 가기');
+  assert.match(await page.locator('.stage-progress').innerText(), /6\/6 · 대화 피드백/);
+  await click('상담 전 리포트'); await title('상담 전 리포트');
+  await page.getByLabel('직접 덧붙일 내용 포함').check();
+  await page.getByLabel('직접 덧붙일 말', {exact:true}).fill('대화를 시작하는 방법을 함께 연습하고 싶어요.');
+  await click('이 내용으로 초안 만들기');
+  assert.equal(await page.getByLabel('무슨 일이 있었나').inputValue(), '직접 수정한 사건');
+  assert.equal(await page.getByRole('button',{name:'텍스트 내려받기'}).isDisabled(), true);
+  const consent = page.getByLabel('내보낼 내용을 확인했어요');
+  await consent.check();
+  await page.getByLabel('무슨 일이 있었나').fill('확인한 사건만 공유합니다.');
+  assert.equal(await consent.isChecked(), false);
+  await consent.check();
+  const download = page.waitForEvent('download');
+  await click('텍스트 내려받기');
+  const downloaded = await (await download).path();
+  const exported = require('node:fs').readFileSync(downloaded,'utf8');
+  assert.match(exported,/확인한 사건만 공유합니다/);
+  assert.ok(!exported.includes('img src=x'));
+  await click('홈 화면 가기');
+  // A second session exercises both the featured stage and an actual swipe on history.
+  await click('+ 새 대화'); await page.locator('#concern').fill('진행 단계 테스트'); await click('이야기 시작하기');
+  await click('뒤로 가기'); await title('나의 대화');
+  assert.match(await page.locator('.featured-session .stage-progress').innerText(), /2\/6 · 상황 정리/);
+  const record = page.locator('.session-list .session-card').first();
+  await record.scrollIntoViewIfNeeded();
+  const dialog = page.getByRole('dialog',{name:'이 대화를 삭제할까요?'});
+  const historyId = await record.getAttribute('data-card-id');
+  await record.getByRole('button',{name:'삭제',exact:true}).click();
+  await dialog.getByRole('button',{name:'취소'}).click();
+  assert.equal((await sessions()).length,2);
+  const box = await record.boundingBox();
+  const touch = await context.newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  const point = dx => [{x:box.x + dx, y:box.y + 18}];
+  await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:point(16)});
+  for (const dx of [32, 54, 78, 110]) {
+    await touch.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:point(dx)});
+  }
+  await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await touch.detach();
+  await dialog.getByRole('button',{name:'삭제하기'}).click();
+  await dialog.waitFor({state:'hidden'});
+  await page.reload(); await title('나의 대화');
+  assert.equal(await record.count(),0);
+  const remaining = await sessions();
+  assert.equal(remaining.length,1); assert.notEqual(remaining[0].sessionId,historyId);
+  await click('마이페이지');
   await page.route('**/api/v1/sessions', async route => {
     const response = await route.fetch();
     const payload = await response.json();
-    const completed = payload.data[0];
+    const completed = {...payload.data[0], status:'completed', currentStep:'feedback'};
     payload.data = Array.from({length: 12}, (_, index) => ({...completed,sessionId: `fixture-${index}`}));
     await route.fulfill({response,json:payload});
   });
-  await click('홈 화면 가기');
+  await click('나의 대화');
   const mainTabs = page.getByRole('navigation',{name:'주요 메뉴'});
   const tabBounds = () => mainTabs.boundingBox();
   for (const viewport of [{width:360,height:640}, {width:850,height:650}]) {
@@ -136,5 +181,18 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
     await click('나의 대화');await title('나의 대화');
     assert.deepEqual(await tabBounds(),start);
   }
+  await page.unroute('**/api/v1/sessions');
+  await page.reload(); await title('나의 대화');
+  await page.locator('.featured-session').getByRole('button',{name:'삭제',exact:true}).click();
+  const deleteUrl = base + '/api/v1/sessions/' + remaining[0].sessionId;
+  await page.route(deleteUrl, route => route.fulfill({status:503,json:{error:{message:'삭제 요청 실패'}}}), {times:1});
+  await dialog.getByRole('button',{name:'삭제하기'}).click();
+  await dialog.getByRole('alert').filter({hasText:'삭제 요청 실패'}).waitFor();
+  assert.equal((await sessions()).length,1);
+  await dialog.getByRole('button',{name:'삭제하기'}).click();
+  await dialog.waitFor({state:'hidden'});
+  await page.reload(); await title('나의 대화');
+  assert.equal(await page.locator('.session-card').count(),0);
+  assert.equal((await sessions()).length,0);
   console.log('PASS: full six-step browser flow, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
 }).catch(error=>{console.error(error);process.exitCode=1;});

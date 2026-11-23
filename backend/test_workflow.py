@@ -58,6 +58,40 @@ class WorkflowTests(unittest.TestCase):
         s=self.change(s,'summary',values,'PUT')
         return self.change(s,'practice/start')
 
+    def test_report_and_deletion_are_scoped_to_the_owner(self):
+        session = self.ready_practice()
+        url = '/api/v1/sessions/' + session['sessionId']
+        other = TestClient(server.app)
+        self.signup(other, 'other-report@example.com')
+        payload = {'confirmed': True, 'approved_summary': {k: '' for k in workflow.SUMMARY_FIELDS},
+                   'approved_additions': [{'heading':'메모', 'text':'선택한 메모'}]}
+        payload['approved_summary']['event'] = '연락했어요 010-1234-5678'
+        self.assertEqual(other.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 404)
+        self.assertEqual(other.request('DELETE', url, headers=HEADERS, json={}).status_code, 404)
+        self.assertEqual(self.client.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 409)
+        session = self.change(session, 'practice/messages', {'content':'연습 전용 문장'})
+        session = self.change(session, 'practice/finish')
+        session = self.change(session, 'feedback/generations')
+        self.change(session, 'complete')
+        response = self.client.post(url + '/counselor-report', headers=HEADERS, json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        note = response.json()['data']
+        self.assertEqual(note['events'], ['연락했어요 [전화번호 생략]'])
+        self.assertEqual(note['desired_support'], [])
+        self.assertEqual(note['additions'], payload['approved_additions'])
+        self.assertNotIn('연습 전용 문장', str(note))
+        with patch.dict(os.environ, {'DAON_AI_URL':'https://provider.example'}):
+            with patch.object(workflow, 'urlopen', return_value=io.BytesIO(b'{}')) as provider:
+                self.assertEqual(self.client.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 502)
+                sent = json.loads(provider.call_args.args[0].data)
+                self.assertEqual(set(sent['context']), {'approved_summary', 'approved_additions'})
+                self.assertNotIn('연습 전용 문장', str(sent))
+        self.assertEqual(self.client.request('DELETE', url, json={}).status_code, 403)
+        self.assertEqual(self.client.request('DELETE', url, headers=HEADERS, json={}).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get('/api/v1/sessions').json()['data'], [])
+        other.close()
+
     def test_auth_validation_and_no_session_until_submit(self):
         self.assertEqual(self.client.get('/api/v1/sessions').json()['data'],[])
         self.assertEqual(self.client.post('/api/v1/sessions',headers=HEADERS,json={'initialConcern':' \n '}).status_code,422)
