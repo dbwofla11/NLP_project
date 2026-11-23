@@ -140,3 +140,9 @@ npm run test:auth
 브라우저 검증은 설치된 Chrome/Chromium을 사용하며 실행 파일이 자동으로 발견되지 않으면 `CHROME_PATH`를 지정한다. 별도의 Python 실행 파일이 필요하면 `PYTHON`을 지정한다. 테스트는 임시 SQLite와 동적 localhost 포트만 사용하며 실제 운영 계정을 만들지 않는다. 화면 캡처는 무시되는 `.qa/results/`에 저장한다.
 
 AI 테스트(`backend/test_ai.py`)와 `daon_eval.py --demo`는 예시 모델과 가짜 모델을 사용하므로 API 키 없이 돌아가고 외부 호출을 하지 않는다. 실제 모델 점검은 키를 채운 뒤 `python scripts/daon_eval.py`로 실행하며 API 비용이 든다.
+
+### 운영 도메인에서 배포 확인
+
+운영 주소의 `/openapi.json`을 열어 `info.title`이 `Daon API`이고 `POST /api/practice/hint`가 있는지 확인한다. 로그인 기반 대화 기능은 같은 명세의 `DELETE /api/v1/sessions/{session_id}`로 확인할 수 있다.
+
+`GET /api/health`의 `mode`는 새 대화 API의 응답 모드를 나타낸다. 로그인한 사용자가 보는 대화 화면의 응답 모드는 `GET /api/v1/config`의 `data.aiMode`에서 확인한다. 각 값이 `demo`이면 해당 흐름은 예시 응답을 제공한다.
