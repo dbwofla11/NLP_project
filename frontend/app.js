@@ -1,686 +1,511 @@
-const $ = id => document.getElementById(id);
-const screens = ['prepare', 'practice', 'feedback', 'missions'];
-const titles = ['대화 준비', '대화 연습', '대화 피드백', '일상 소통 미션'];
-let current = 'prepare';
-let missionDraftVersion = 0;
-const element = (tag, className, value) => {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (value !== undefined) el.textContent = value;
-  return el;
-};
-let configPromise;
-let sessionPromise;
-const sessionKey = 'daon-demo-session-v1';
-async function getConfig() {
-  if (!configPromise) {
-    configPromise = fetch('/api/config').then(async response => {
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || '저장소 설정을 불러오지 못했어요.');
-      $('storage-notice').textContent = body.storage === 'supabase'
-        ? '이 브라우저에 연결된 익명 기록입니다. 브라우저 데이터를 지우면 기록에 다시 접근할 수 없어요.'
-        : '로컬 시연 모드: 이 컴퓨터의 공용 데이터베이스에 저장됩니다.';
-      return body;
-    }).catch(error => { configPromise = null; throw error; });
-  }
-  return configPromise;
-}
-async function getSession(config, allowCreate = true) {
-  if (!allowCreate) {
-    try { if (!localStorage.getItem(sessionKey)) return null; }
-    catch { throw new Error('저장된 사용자 연결을 읽지 못했어요.'); }
-  }
-  if (sessionPromise) return sessionPromise;
-  sessionPromise = (async () => {
-    let saved;
-    try { saved = JSON.parse(localStorage.getItem(sessionKey) || 'null'); }
-    catch { throw new Error('저장된 사용자 연결을 읽지 못했어요.'); }
-    if (saved && saved.access_token && saved.expires_at > Date.now() / 1000 + 60) return saved;
-    const refreshing = !!saved;
-    if (refreshing && !saved.refresh_token) throw new Error('사용자 연결을 복구할 수 없어요.');
-    const endpoint = refreshing ? '/auth/v1/token?grant_type=refresh_token' : '/auth/v1/signup';
-    const response = await fetch(config.url + endpoint, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', apikey: config.publishable_key},
-      body: JSON.stringify(refreshing ? {refresh_token: saved.refresh_token} : {})
-    });
-    if (!response.ok) throw new Error('사용자 연결을 만들거나 복구하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    const session = await response.json();
-    if (!session.access_token || !session.refresh_token) throw new Error('사용자 연결 응답을 확인해 주세요.');
-    if (!session.expires_at) session.expires_at = Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
-    try { localStorage.setItem(sessionKey, JSON.stringify(session)); }
-    catch { throw new Error('브라우저 저장 공간을 사용할 수 없어 기록을 저장할 수 없어요.'); }
-    return session;
-  })();
-  try { return await sessionPromise; } finally { sessionPromise = null; }
-}
-async function api(path, data, method, allowCreate = true) {
-  const headers = {};
-  if (path === '/api/missions' || path.startsWith('/api/missions/')) {
-    const config = await getConfig();
-    if (config.storage === 'supabase') {
-      const session = await getSession(config, allowCreate);
-      if (!session) return {missions: []};
-      headers.Authorization = `Bearer ${session.access_token}`;
-    }
-  }
-  const options = {headers};
-  if (method) options.method = method;
-  if (data !== undefined) { options.method = 'POST'; headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(data); }
-  const response = await fetch(path, options);
-  let body;
-  try { body = await response.json(); } catch { throw new Error('서버 응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.'); }
-  if (!response.ok) {
-    const error = new Error(body.error || '요청을 처리하지 못했어요. 다시 시도해 주세요.');
-    error.status = response.status; error.body = body;
+'use strict';
+const app=document.getElementById('app');
+const steps=['clarification','summary','practice','reflection','feedback'];
+const journey = ['concern', ...steps];
+const stageNames = ['고민 입력', '상황 정리', '상황 요약', '대화 연습', '생각 돌아보기', '대화 피드백'];
+const names={home:'나의 대화',concern:'상황 정리',clarification:'상황 정리',summary:'상황 요약',practice:'대화 연습',reflection:'대화 돌아보기',feedback:'대화 피드백',transcript:'대화 전체 기록',login:'로그인',signup:'회원가입',me:'마이페이지',profile:'계정 정보 수정',password:'비밀번호 변경',logout:'로그아웃',withdrawal:'회원 탈퇴',report:'상담 전 리포트'};
+const summaryLabels={event:'일어난 일',feelings:'내가 느낀 점',unknowns:'아직 모르는 점',wishes:'내가 바라는 것'};
+const guideMessages={concern:'기억나는 장면부터 적어 주세요. 한두 문장으로 시작해도 괜찮아요.',clarification:'질문에 하나씩 답하면서 어떤 일이 있었는지 정리해 볼게요.'};
+function guide(){const message=guideMessages[screen];return message?`<aside class="guide" aria-label="단계 안내"><div class="guide-avatar"><img src="/image.png" alt=""></div><div class="guide-bubble"><span class="guide-label">다온 코치</span><p>${message}</p></div></aside>`:'';}
+let screen='login',account=null,active=null,sessions=[],config={},drafts={},forms={},concern='',errorMessage='',busy=false,menuOpen=false;
+let trail=[],saveTimer,autoSavePaused=false,saveNote='',queue=Promise.resolve(),creationKey=null;
+const uncertainRequests=new Map();
+const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const key=()=>crypto.randomUUID();
+const button=(action,label,cls='',attrs='')=>`<button type="button" class="${cls}" data-action="${action}" ${attrs}>${label}</button>`;
+const go=(target,label,cls='')=>`<button type="button" class="${cls}" data-go="${target}">${label}</button>`;
+const input=(id,label,type='text',value='',placeholder='',autocomplete='off')=>`<label class="field" for="${id}">${label}<input id="${id}" name="${id}" type="${type}" value="${escape(forms[screen]?.[id]??value)}" placeholder="${escape(placeholder)}" autocomplete="${autocomplete}" required></label>`;
+const mode=()=>config.aiMode==='ai'?'AI 연결 모드':'예시 모드 · 실제 AI 미연결';
+function serialize(fn){const pending=queue.then(fn);queue=pending.catch(()=>{});return pending;}
+async function api(path,data,method='POST',requestKey){
+  const options={method:data===undefined?'GET':method,credentials:'same-origin',headers:{'X-Daon-Request':'1'}};
+  if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}
+  if(requestKey)options.headers['Idempotency-Key']=requestKey;
+  let response;
+  try{response=await fetch('/api/v1'+path,options);}catch{const error=new Error('서버에 연결하지 못했어요. 입력을 유지했어요. 저장 여부는 기록을 다시 열어 확인해 주세요.');error.uncertain=true;throw error;}
+  const result=await response.json();
+  if(!response.ok){const error=new Error(result.error?.message||'요청을 처리하지 못했어요.');error.code=result.error?.code;
+    if(result.data?.sessionId){active=result.data;error.saved=true;}
+    if(response.status===401&&account){account=null;active=null;drafts={};screen='login';trail=[];}
     throw error;
   }
-  return body;
+  return result.data;
 }
-function modeLabel(mode) { return mode === 'ai' ? 'AI 응답' : '예시 응답'; }
-
-// ---- 다온 대화 흐름 상태. 서버가 서명한 세션 토큰(ai.token)은 메모리에만 두고 새로고침하면 사라진다.
-const ai = {
-  mode: null, token: null, version: 0, busy: false,
-  interview: [], turnCount: 0, maxTurns: 12, canSummarize: false,
-  summary: null, decisions: {}, summaryConfirmed: false,
-  goals: [], alternativeGoals: [], alternativeOnly: false, partnerLabel: '상대', goal: null, partner: 'original', difficulty: 'normal',
-  practice: null, crisis: null, region: 'KR', support: [], supportBusy: false, care: false, careNotice: ''
-};
-const endedMessages = {
-  goal_reached: '목표에 도달해서 상대가 대화를 마무리했어요. 피드백을 확인해 보세요.',
-  turn_limit: '이번 연습의 대화 횟수를 모두 썼어요. 목표에 못 닿은 것도 정상적인 연습 결과예요.',
-  user_stop: '연습을 마쳤어요. 같은 목표로 다시 연습할 수 있어요.',
-  safety_stop: '안전 확인으로 연습을 멈췄어요. 준비가 되면 같은 목표로 다시 시작할 수 있어요.'
-};
-function setBusy(button, isBusy, label) { button.disabled = isBusy; button.textContent = isBusy ? '잠시만 기다려 주세요…' : label; }
-function showScreen(name, updateHash = true) {
-  if (!screens.includes(name)) name = 'prepare';
-  current = name;
-  const index = screens.indexOf(name);
-  const locked = Boolean(ai.crisis);
-  screens.forEach(screen => { $('screen-' + screen).hidden = locked || screen !== name; });
-  $('crisis-panel').hidden = !locked;
-  document.querySelectorAll('[data-go]').forEach(button => {
-    const active = button.dataset.go === name;
-    button.classList.toggle('active', active);
-    if (button.closest('nav')) { if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current'); }
+function route(){history.replaceState(null,'',active && (steps.includes(screen)||['transcript','report'].includes(screen))?`#session/${active.sessionId}/${screen}`:`#${screen}`);}
+function setActive(value,restoreDrafts=false){active=value;if(restoreDrafts){drafts=structuredClone(value.drafts||{});autoSavePaused=false;}updateSaveStatus();}
+function updateSaveStatus(){const node=document.getElementById('save-status');if(node&&steps.includes(screen))node.innerHTML=escape(saveNote||(active?`마지막 저장 확인 · ${new Date(active.updatedAt).toLocaleTimeString('ko-KR')}`:''))+(autoSavePaused?button('save-draft','저장 다시 시도','small'):'');}
+async function mutation(action,data={},method='POST'){
+  const path=`/sessions/${active.sessionId}/${action}`,identity=path+JSON.stringify(data);
+  const request=uncertainRequests.get(identity)||{key:key(),payload:{...data,expectedVersion:active.version}};
+  uncertainRequests.set(identity,request);
+  try{const result=await api(path,request.payload,method,request.key);uncertainRequests.delete(identity);setActive(result);return result;}
+  catch(error){if(!error.uncertain)uncertainRequests.delete(identity);throw error;}
+}
+async function command(action,data={},method='POST'){
+  return serialize(()=>mutation(action,data,method));
+}
+async function saveDraft(explicit=false){
+  clearTimeout(saveTimer);if(!active||active.status==='completed'||!steps.includes(screen))return;if(autoSavePaused&&!explicit)return;
+  const step=screen,draft=structuredClone(drafts[step]||{}),sessionId=active.sessionId;
+  return serialize(async()=>{if(active?.sessionId!==sessionId)return;if(active.currentStep===step&&JSON.stringify(active.drafts[step]||{})===JSON.stringify(draft))return;
+    saveNote='저장 중…';updateSaveStatus();
+    try{await mutation('state',{step,draft},'PATCH');saveNote='';autoSavePaused=false;updateSaveStatus();}
+    catch(error){autoSavePaused=true;saveNote='저장 실패 · 입력은 화면에 유지했어요.';updateSaveStatus();throw error;}
   });
-  $('screen-title').textContent = locked ? '도움 받기' : titles[index];
-  $('header-step').textContent = `0${index + 1} / 04`;
-  $('progress-bar').style.width = `${(index + 1) * 25}%`;
-  $('back-button').disabled = index === 0 || locked;
-  if (updateHash && location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
-  window.scrollTo({top: 0, behavior: 'smooth'});
 }
-document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => showScreen(button.dataset.go)));
-$('back-button').addEventListener('click', () => showScreen(screens[Math.max(0, screens.indexOf(current) - 1)]));
-window.addEventListener('hashchange', () => showScreen(location.hash.slice(1), false));
-function onEnter(id, handler) {
-  $(id).addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); handler(); } });
-}
-function renderThread(listId, items, labels) {
-  const list = $(listId); list.replaceChildren();
-  for (const item of items) {
-    const row = element('div', `message-row ${item.role}`);
-    const bubble = element('div', 'message-bubble');
-    if (item.action) bubble.append(element('span', 'message-action', `${item.action} `));
-    bubble.append(element('span', '', item.text));
-    row.append(element('small', 'message-label', labels[item.role] || '다온'), bubble);
-    list.append(row);
+async function navigate(target,remember=true){
+  if(target===screen)return;await saveDraft(true);const previous=screen;
+  if(active&&active.status!=='completed'&&steps.includes(target)){
+    if(target==='practice'&&active.practice.finished)await command('practice/start');
+    if(active.currentStep!==target)await command('state',{step:target,draft:drafts[target]||{}},'PATCH');
   }
-  list.scrollTop = list.scrollHeight;
+  if(target==='home')sessions=await api('/sessions');if(remember)trail.push(previous);
+  screen=target;menuOpen=false;errorMessage='';route();render();window.scrollTo(0,0);
 }
-function showError(id, error) {
-  const body = error && error.body;
-  if (body && body.state) ai.token = body.state;
-  if (body && body.safety && body.safety.crisis) { enterCrisis(body.safety.crisis); return; }
-  if (body && body.code === 'session_expired') ai.token = null;
-  if (body && body.code === 'alternative_only') { ai.alternativeOnly = true; ai.partner = 'trusted'; ai.goal = null; renderGoals(); }
-  $(id).textContent = error.message || '요청을 처리하지 못했어요. 다시 시도해 주세요.';
+function renderMessages(messages){
+  if(!messages.length)return '<div class="empty">아직 대화 기록이 없어요.</div>';
+  const assistantLabel = screen === 'clarification' ? '정리 코치' : '다온이';
+  return `<div class="messages">${messages.map((message, index) => {
+    const assistant = message.role === 'assistant';
+    return `<div class="message-row ${message.role}">
+      ${assistant ? `<div class="message-avatar">${screen === 'practice' && index === messages.length - 1 ? speakingCharacter.sprite() : '<img src="/image.png" alt="">'}</div>` : ''}
+      <div class="message-body">
+        <span class="message-label">${assistant ? assistantLabel : '나'}</span>
+        <div class="bubble">${escape(message.content)}</div>
+        ${message.mode === 'demo' ? '<span class="hint">예시 응답</span>' : ''}
+      </div>
+    </div>`;
+  }).join('')}</div>`;
 }
-function handleSafety(body, where) {
-  const safety = body && body.safety;
-  if (!safety) return false;
-  if (safety.care) { ai.care = true; ai.careNotice = safety.care_notice || ''; }
-  if (safety.crisis) { enterCrisis(safety.crisis); return true; }
-  if (safety.check) {
-    (where === 'practice' && ai.practice ? ai.practice.turns : ai.interview).push({role: 'check', text: safety.check});
-    return true;
-  }
-  return false;
-}
-async function loadMode() {
-  let mode = 'ai';
-  let relay = '';
-  try {
-    const health = await api('/api/health');
-    mode = health.mode === 'demo' ? 'demo' : 'ai';
-    relay = health.relay || '';
-  } catch { /* 알 수 없으면 동의 안내를 그대로 보여 준다 */ }
-  ai.mode = mode;
-  if (relay) $('consent-transfer-text').textContent = `답을 만들기 위해 대화 내용이 중계 서비스(${relay})를 거쳐 해외 AI API(OpenAI, 미국)로 전송되는 것을 확인했어요.`;
-  $('mode-notice').textContent = mode === 'ai'
-    ? 'AI 대화 연습 · 다온은 AI이며 상담사가 아니에요. 상담을 대신하지 않아요.'
-    : '시연 버전 · AI가 연결되지 않아 미리 정해 둔 예시로 동작해요. 다온은 상담사가 아니에요.';
-  $('consent-box').hidden = mode !== 'ai';
+function summaryValues(){return drafts.summary||active.summary||active.summaryCandidate||{};}
+function sessionCard(session, featured = false) {
+  const completed = session.status === 'completed';
+  const sessionAttribute = `data-session="${escape(session.sessionId)}"`;
+  const preview = session.initialConcern?.trim();
+  const index = completed ? journey.length - 1 : journey.indexOf(session.currentStep);
+  const stageLabel = index >= 0 ? `${index + 1}/${journey.length} · ${stageNames[index]}` : '단계 확인 필요';
+  return `<article data-card-id="${escape(session.sessionId)}" class="card session-card${featured ? ' featured-session' : ''}">
+    <div class="card-heading">
+      <h3 class="session-title">${escape(session.title)}</h3>
+      <span class="badge${completed ? ' done' : ''}">${completed ? '완료' : '진행 중'}</span>
+    </div>
+    <div class="stage-progress"><span>${escape(stageLabel)}</span>
+      <div class="stage-track" aria-hidden="true">${journey.map((_, i) => `<i class="${i < index || completed ? 'passed' : i === index ? 'current' : ''}"></i>`).join('')}</div>
+    </div>
+    ${!featured && preview && preview !== session.title.trim() ? `<p class="hint session-preview">${escape(preview)}</p>` : ''}
+    <div class="session-actions">
+      ${button('open', completed ? '대화와 피드백 보기' : '이어서 대화하기 →', featured ? 'secondary' : 'small secondary', sessionAttribute)}
+      ${completed ? button('report','상담 전 리포트','small text',sessionAttribute) : ''}
+      ${button('delete-session','삭제','small text delete-session',sessionAttribute)}
+    </div>
+  </article>`;
 }
 
-// ---- 01 대화 준비: 상황 인식(한 번에 하나씩 묻기) → 상황 정리 카드 → 연습 목표
-$('situation').addEventListener('input', () => { $('prepare-error').textContent = ''; $('situation-count').textContent = `${$('situation').value.length} / 500`; });
-document.querySelectorAll('[data-preset]').forEach(button => button.addEventListener('click', () => {
-  $('situation').value = button.dataset.preset;
-  $('situation').dispatchEvent(new Event('input'));
-  $('situation').focus();
-}));
-function redactTerms() { return $('redact-terms').value.split(/[,，]/).map(term => term.trim()).filter(term => term.length >= 2).slice(0, 10); }
-function resetFlow() {
-  ai.version++;
-  Object.assign(ai, {token: null, busy: false, interview: [], turnCount: 0, maxTurns: 12, canSummarize: false, summary: null, decisions: {},
-    summaryConfirmed: false, goals: [], alternativeGoals: [], alternativeOnly: false, partnerLabel: '상대', goal: null, partner: 'original',
-    practice: null, crisis: null, support: [], supportBusy: false, care: false, careNotice: ''});
-  ['interview', 'summary', 'goal-panel', 'prep-note', 'prep-note-result', 'feedback-result', 'hint-box'].forEach(id => { $(id).hidden = true; });
-  $('feedback-empty').hidden = false;
-  ['interview-error', 'summary-error', 'goal-error', 'practice-error', 'feedback-error', 'prep-note-error'].forEach(id => { $(id).textContent = ''; });
-  $('goal-custom').value = ''; $('summary-extra').value = ''; $('prep-note-draft').value = '';
-  renderPractice();
+function homeContent() {
+  const latest = sessions.find(session => session.status === 'in_progress');
+  const history = sessions.filter(session => session !== latest);
+  return `<div class="home-hero">
+      <div class="home-hero-copy">
+        <h2>하고 싶은 말을<br>함께 준비해요</h2>
+        <p>마음에 남은 이야기를<br>천천히 꺼내 보세요.</p>
+      </div>
+      <img src="${speakingCharacter.still}" alt="" width="448" height="448">
+      ${button('new','+ 새 대화','primary')}
+    </div>
+    ${latest ? `<div class="home-group"><h2>이어서 하기</h2>${sessionCard(latest, true)}</div>` : ''}
+    <div class="home-group">
+      <h2>대화 기록</h2>
+      ${history.length ? `<div class="session-list">${history.map(session => sessionCard(session)).join('')}</div>`
+        : `<div class="empty">${latest ? '이전 대화가 아직 없어요.' : '첫 대화를 시작하면 여기에 기록이 쌓여요.'}</div>`}
+    </div>`;
 }
-function renderInterview() {
-  renderThread('interview-messages', ai.interview, {user: '나', daon: '다온', check: '다온 · 확인'});
-  $('interview-count').textContent = `${ai.turnCount} / ${ai.maxTurns} 회`;
-  $('prepare-mode').textContent = modeLabel(ai.mode);
-  const closed = Boolean(ai.summary) || !ai.token;
-  $('interview-input').disabled = closed || ai.busy;
-  $('interview-send').disabled = closed || ai.busy;
-  $('interview-skip').disabled = closed || ai.busy;
-  $('summary-button').hidden = !ai.canSummarize || closed;
-  $('summary-button').disabled = ai.busy;
-}
-function applyInterview(body) {
-  if (body.state) ai.token = body.state;
-  if (handleSafety(body, 'interview')) return false;
-  const interview = body.interview;
-  if (!interview) return false;
-  ai.interview.push({role: 'daon', text: interview.message});
-  Object.assign(ai, {canSummarize: interview.can_summarize, turnCount: interview.turn_count, maxTurns: interview.max_turns});
-  return interview.next === 'summary';
-}
-$('prepare-button').addEventListener('click', async () => {
-  const value = $('situation').value.trim();
-  $('prepare-error').textContent = '';
-  if (!value) { $('prepare-error').textContent = '대화 상황을 입력해 주세요.'; $('situation').focus(); return; }
-  const consent = {transfer: $('consent-transfer').checked, sensitive: $('consent-sensitive').checked};
-  if (ai.mode !== 'demo' && !(consent.transfer && consent.sensitive)) { $('prepare-error').textContent = '시작하려면 두 가지 안내를 확인하고 체크해 주세요.'; return; }
-  if (ai.interview.length && !window.confirm('새로 시작하면 지금까지 나눈 이야기와 연습이 사라져요. 새로 시작할까요?')) return;
-  resetFlow();
-  const version = ai.version;
-  let goSummary = false;
-  ai.busy = true; setBusy($('prepare-button'), true, '대화 준비하기 →');
-  ai.interview.push({role: 'user', text: value}); $('interview').hidden = false; renderInterview();
-  try {
-    const body = await api('/api/prepare', {action: 'answer', message: value, consent, redact_terms: redactTerms()});
-    if (version !== ai.version) return;
-    goSummary = applyInterview(body);
-    $('interview').scrollIntoView({behavior: 'smooth', block: 'nearest'});
-  } catch (error) {
-    if (version !== ai.version) return;
-    ai.interview = []; $('interview').hidden = true; showError('prepare-error', error);
-  } finally {
-    if (version === ai.version) { ai.busy = false; setBusy($('prepare-button'), false, '대화 준비하기 →'); renderInterview(); }
-  }
-  if (goSummary && version === ai.version) await requestSummary();
-});
-async function sendInterview(action) {
-  if (ai.busy || !ai.token || ai.summary) return;
-  const content = $('interview-input').value.trim();
-  $('interview-error').textContent = '';
-  if (action === 'answer' && !content) { $('interview-error').textContent = '답을 입력해 주세요.'; $('interview-input').focus(); return; }
-  const version = ai.version;
-  let goSummary = false;
-  ai.busy = true;
-  ai.interview.push({role: 'user', text: action === 'answer' ? content : '(이 질문은 건너뛸게요)'});
-  if (action === 'answer') $('interview-input').value = '';
-  renderInterview();
-  try {
-    const body = await api('/api/prepare', {state: ai.token, action, message: action === 'answer' ? content : ''});
-    if (version !== ai.version) return;
-    goSummary = applyInterview(body);
-  } catch (error) {
-    if (version !== ai.version) return;
-    ai.interview.pop(); if (action === 'answer') $('interview-input').value = content;
-    showError('interview-error', error);
-  } finally {
-    if (version === ai.version) { ai.busy = false; renderInterview(); }
-  }
-  if (goSummary && version === ai.version) await requestSummary();
-}
-$('interview-send').addEventListener('click', () => sendInterview('answer'));
-$('interview-skip').addEventListener('click', () => sendInterview('skip'));
-onEnter('interview-input', () => sendInterview('answer'));
-async function requestSummary() {
-  if (ai.busy || !ai.token) return;
-  const version = ai.version;
-  ai.busy = true; $('interview-error').textContent = ''; renderInterview();
-  try {
-    const body = await api('/api/summary', {state: ai.token});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'interview')) return;
-    Object.assign(ai, {summary: body.summary, decisions: {}, partnerLabel: body.summary.partner_label});
-    $('summary').hidden = false; renderSummary();
-    $('summary').scrollIntoView({behavior: 'smooth', block: 'start'});
-  } catch (error) { if (version === ai.version) showError('interview-error', error); }
-  finally { if (version === ai.version) { ai.busy = false; renderInterview(); if (ai.summary) renderSummary(); } }
-}
-$('summary-button').addEventListener('click', requestSummary);
-function cardText(card) {
-  return card.sections.flatMap(section => section.lines.map(line => section.label ? `${section.label}: ${line}` : line)).join('\n');
-}
-function renderSummary() {
-  const box = $('summary-cards'); box.replaceChildren();
-  for (const card of ai.summary.cards) {
-    const decision = ai.decisions[card.key] || {status: 'pending'};
-    const item = element('div', `summary-card ${decision.status}`);
-    item.append(element('strong', 'summary-title', card.title));
-    const body = element('div', 'summary-body');
-    if (decision.status === 'editing') {
-      const area = element('textarea', 'summary-edit');
-      area.value = decision.text; area.rows = 3; area.maxLength = 500;
-      area.setAttribute('aria-label', `${card.title} 고치기`);
-      area.addEventListener('input', () => { decision.text = area.value; });
-      body.append(area);
-    } else if (decision.status === 'edited' || decision.status === 'edited-ok') {
-      body.append(element('p', 'summary-line', decision.text));
-    } else if (decision.status === 'rejected') {
-      body.append(element('p', 'summary-line muted', card.key === 'unknowns' || card.key === 'other_view'
-        ? '이 카드는 빼고 정리할게요.' : '내 이야기와 달라요. 확인을 누르면 이 부분만 다시 여쭤볼게요.'));
-    } else {
-      let empty = true;
-      for (const section of card.sections) {
-        if (section.label) body.append(element('small', 'summary-label', section.label));
-        if (!section.lines.length && section.label) body.append(element('p', 'summary-line muted', '아직 모름'));
-        for (const line of section.lines) { body.append(element('p', 'summary-line', line)); empty = false; }
-      }
-      if (empty && !card.sections.some(section => section.label)) body.append(element('p', 'summary-line muted', '아직 모름'));
-    }
-    item.append(body);
-    if (!ai.summaryConfirmed) {
-      const actions = element('div', 'summary-actions');
-      const add = (label, handler, pressed) => {
-        const button = element('button', 'chip', label);
-        button.type = 'button'; button.setAttribute('aria-pressed', String(Boolean(pressed))); button.disabled = ai.busy;
-        button.addEventListener('click', handler); actions.append(button);
-      };
-      if (decision.status === 'editing') {
-        add('저장', () => { const text = (decision.text || '').trim(); if (text) { ai.decisions[card.key] = {status: 'edited', text}; renderSummary(); } });
-        add('취소', () => { delete ai.decisions[card.key]; renderSummary(); });
-      } else {
-        add('맞아요', () => { ai.decisions[card.key] = decision.text ? {status: 'edited-ok', text: decision.text} : {status: 'ok'}; renderSummary(); },
-          decision.status === 'ok' || decision.status === 'edited-ok');
-        add('고칠게요', () => { ai.decisions[card.key] = {status: 'editing', text: decision.text || cardText(card)}; renderSummary(); });
-        if (card.rejectable) add('이건 아니에요', () => { ai.decisions[card.key] = {status: 'rejected'}; renderSummary(); }, decision.status === 'rejected');
-      }
-      item.append(actions);
-    } else {
-      item.append(element('small', 'summary-confirmed', '확인됨'));
-    }
-    box.append(item);
-  }
-  const done = ai.summary.cards.every(card => ['ok', 'edited-ok', 'rejected'].includes((ai.decisions[card.key] || {}).status));
-  $('summary-confirm').disabled = ai.summaryConfirmed || ai.busy || !done;
-  $('summary-care').hidden = !ai.care; $('summary-care').textContent = ai.careNotice;
-}
-$('summary-confirm').addEventListener('click', async () => {
-  if (ai.busy || !ai.summary || ai.summaryConfirmed) return;
-  const cards = ai.summary.cards.map(card => {
-    const decision = ai.decisions[card.key];
-    return decision.status === 'edited-ok' ? {key: card.key, status: 'edited', text: decision.text} : {key: card.key, status: decision.status};
-  });
-  const version = ai.version;
-  ai.busy = true; $('summary-error').textContent = ''; setBusy($('summary-confirm'), true, '정리 확인하고 연습 목표 고르기 →');
-  try {
-    const body = await api('/api/summary/confirm', {state: ai.token, cards, extra: $('summary-extra').value.trim()});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'interview')) return;
-    if (body.next === 'interview') {
-      ai.summary = null; ai.decisions = {}; $('summary').hidden = true;
-      applyInterview(body);
-      $('interview').scrollIntoView({behavior: 'smooth', block: 'nearest'});
-      return;
-    }
-    Object.assign(ai, {summaryConfirmed: true, goals: body.goals, alternativeGoals: body.alternative_goals, alternativeOnly: body.alternative_only,
-      partnerLabel: body.partner_label, goal: null, partner: body.alternative_only ? 'trusted' : 'original'});
-    ai.summary.cards = body.cards;
-    renderGoals(); $('goal-panel').hidden = false; $('prep-note').hidden = false;
-    $('goal-panel').scrollIntoView({behavior: 'smooth', block: 'start'});
-  } catch (error) { if (version === ai.version) showError('summary-error', error); }
-  finally {
-    if (version === ai.version) {
-      ai.busy = false; setBusy($('summary-confirm'), false, '정리 확인하고 연습 목표 고르기 →');
-      renderInterview(); if (ai.summary) renderSummary();
-    }
-  }
-});
-function renderGoals() {
-  const box = $('goal-options'); box.replaceChildren();
-  const options = ai.alternativeOnly
-    ? ai.alternativeGoals.map(text => ({text, partner: 'trusted', label: text}))
-    : ai.goals.map(text => ({text, partner: 'original', label: text}));
-  if (!ai.alternativeOnly && ai.alternativeGoals.length) {
-    options.push({text: ai.alternativeGoals[0], partner: 'trusted', label: `${ai.partnerLabel} 대신 믿을 만한 사람에게 털어놓는 연습 하기`});
-  }
-  for (const option of options) {
-    const button = element('button', 'goal-option', option.label);
-    button.type = 'button';
-    button.setAttribute('aria-pressed', String(ai.goal === option.text && ai.partner === option.partner));
-    button.addEventListener('click', () => { ai.goal = option.text; ai.partner = option.partner; $('goal-custom').value = ''; $('goal-error').textContent = ''; renderGoals(); });
-    box.append(button);
-  }
-  $('goal-note').textContent = ai.alternativeOnly
-    ? '이야기해 주신 상황에서는 원래 상대 대신, 믿을 만한 사람에게 털어놓는 연습을 할 수 있어요.'
-    : `${ai.partnerLabel}에게 말로 할 수 있는 목표를 하나 골라 주세요.`;
-}
-$('goal-custom').addEventListener('input', () => { if ($('goal-custom').value.trim() && ai.goal) { ai.goal = null; renderGoals(); } });
-document.querySelectorAll('[data-difficulty]').forEach(button => button.addEventListener('click', () => {
-  ai.difficulty = button.dataset.difficulty;
-  document.querySelectorAll('[data-difficulty]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-}));
-async function startPractice(goal, partner, difficulty, errorId) {
-  if (ai.busy || !ai.token) return;
-  const version = ai.version;
-  ai.busy = true; $(errorId).textContent = '';
-  setBusy($('practice-start'), true, '이 목표로 대화 연습하기 →');
-  try {
-    const body = await api('/api/practice/start', {state: ai.token, goal, difficulty, partner});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'goal')) return;
-    const practice = body.practice;
-    ai.practice = {...practice, turnCount: 0, turns: [{role: 'partner', text: practice.first_line.line, action: practice.first_line.action}]};
-    Object.assign(ai, {goal, partner, difficulty});
-    $('hint-box').hidden = true; $('practice-error').textContent = '';
-    showScreen('practice');
-  } catch (error) { if (version === ai.version) showError(errorId, error); }
-  finally {
-    if (version === ai.version) { ai.busy = false; setBusy($('practice-start'), false, '이 목표로 대화 연습하기 →'); renderPractice(); }
-  }
-}
-$('practice-start').addEventListener('click', () => {
-  const custom = $('goal-custom').value.trim();
-  const goal = custom || ai.goal;
-  if (!goal) { $('goal-error').textContent = '연습 목표를 하나 고르거나 직접 써 주세요.'; return undefined; }
-  return startPractice(goal, custom ? (ai.alternativeOnly ? 'trusted' : 'original') : ai.partner, ai.difficulty, 'goal-error');
-});
 
-// ---- 02 대화 연습: 다온이 상황 속 상대 역할을 맡는다. 감정 상태와 종료는 서버가 정한다.
-function renderPractice() {
-  const practice = ai.practice;
-  $('practice-help').hidden = Boolean(practice);
-  $('practice-role').hidden = !practice;
-  if (!practice) {
-    const welcome = element('div', 'chat-welcome');
-    welcome.append(element('span', '', '✳'), element('strong', '', '연습할 상대가 기다리고 있어요'), element('p', '', '먼저 대화 준비를 마쳐 주세요.'));
-    $('messages').replaceChildren(welcome);
-    $('chat-subtitle').textContent = '먼저 대화 상황을 준비해 주세요.';
-    $('partner-emotion').textContent = '-';
-    ['defensive', 'listening', 'accepting'].forEach(key => $('emotion-' + key).classList.toggle('on', false));
-    $('conversation-count').textContent = '0 / 20 회'; $('conversation-meter').style.width = '0%';
-    ['message', 'send-button', 'hint-button', 'feedback-button'].forEach(id => { $(id).disabled = true; });
-    $('practice-ended').hidden = true; $('practice-restart').hidden = true;
+function authContent(signup) {
+  return `<div class="auth-welcome">
+    <div>
+      <span class="auth-brand">다온 AI</span>
+      <h2>${signup ? '함께 시작해 볼까요?' : '다시 만나서 반가워요'}</h2>
+      <p>${signup ? '계정을 만들고 내 이야기를 시작해요.' : '로그인하고 나의 대화를 이어가세요.'}</p>
+    </div>
+    <img src="${speakingCharacter.still}" alt="" width="448" height="448">
+  </div>
+  <form id="auth-form">
+    ${signup ? input('name','이름','text','','이름을 입력해 주세요','name') : ''}
+    ${input('email','이메일','email','','이메일을 입력해 주세요','email')}
+    ${input('password','비밀번호','password','',signup ? `${config.passwordMinLength || 8}자 이상 입력해 주세요` : '비밀번호를 입력해 주세요', signup ? 'new-password' : 'current-password')}
+    ${signup ? input('passwordConfirmation','비밀번호 확인','password','','비밀번호를 다시 입력해 주세요','new-password') : ''}
+  </form>
+  <div class="actions auth-actions">
+    <button type="submit" form="auth-form" class="primary">${signup ? '회원가입' : '로그인'}</button>
+    ${go(signup ? 'login' : 'signup',signup ? '이미 계정이 있나요? 로그인' : '처음이신가요? 회원가입','text')}
+  </div>`;
+}
+
+function mainTabs() {
+  return `<nav class="main-tabs" aria-label="주요 메뉴">${[['home', '나의 대화', 'chat'], ['me', '마이페이지', 'person']]
+    .map(([target, label, icon]) => `<button type="button" data-go="${target}"${screen === target ? ' aria-current="page"' : ''}>
+      <span class="tab-icon tab-${icon}" aria-hidden="true"></span><span>${label}</span>
+    </button>`).join('')}</nav>`;
+}
+function clarificationContent(session, alerts, saveStatus, modeBadge) {
+  const { messages, answeredQuestionCount: count } = session.clarification;
+  const lastMessage = messages.at(-1);
+  const needsQuestion = !lastMessage || lastMessage.role === 'user';
+  const answer = drafts.clarification?.answer || '';
+
+  return `<div class="clarification-log" role="region" aria-label="상황 정리 대화" tabindex="0"
+      data-session="${escape(session.sessionId)}" data-last-message="${escape(lastMessage?.id)}">
+      <div class="panel situation-panel"><h2 class="session-title">${escape(session.title)}</h2></div>
+      ${guide()}
+      ${modeBadge}
+      ${renderMessages(messages)}
+      ${alerts}
+      ${needsQuestion ? button('question',messages.length ? '다음 질문 받기' : '첫 질문 받기','secondary') : ''}
+      ${session.summary || session.summaryCandidate ? go('summary','저장한 요약 보기','secondary') : ''}
+    </div>
+    <div class="clarification-dock" role="group" aria-label="답변 입력과 정리">
+      ${saveStatus}
+      <div class="clarification-tools">
+        <p class="count"><strong>저장한 답변 ${count}개</strong>${count < 3 ? '<br>3개부터 정리할 수 있어요' : ''}</p>
+        ${button('summarize','정리하기','primary',count < 3 ? 'disabled' : '')}
+      </div>
+      <div class="composer">
+        <textarea id="answer" aria-label="상황 정리 답변" rows="1" placeholder="답변을 입력하세요" ${needsQuestion ? 'disabled' : ''}>${escape(answer)}</textarea>
+        ${button('answer','↑','',`${needsQuestion || !answer.trim() ? 'disabled ' : ''}aria-label="답변 보내기"`)}
+      </div>
+    </div>`;
+}
+
+function feedbackContent(session, alerts, saveStatus, modeBadge) {
+  return `<div class="feedback-content" role="region" aria-label="다온 코치의 피드백" tabindex="0">
+      ${alerts}
+      <div id="feedback-coach"></div>
+      <p class="hint feedback-note">연습 대화에서 살펴본 가능성이에요. 실제 상대의 마음은 직접 물어볼 수 있어요.</p>
+      ${modeBadge}
+      ${saveStatus}
+    </div>
+    <div class="feedback-dock">
+      <div class="coach-topics" role="group" aria-label="피드백 항목" hidden></div>
+      <div class="feedback-actions">
+        ${go('transcript','대화 전체 돌아보기')}
+        ${session.status === 'completed' ? go('home','홈 화면 가기','primary') : button('complete','돌아보기 마치기','primary')}
+      </div>
+    </div>`;
+}
+
+function practiceContent(session, draft, alerts, saveStatus, modeBadge) {
+  const messages = session.practice.messages;
+  const awaitingReply = messages.at(-1)?.role === 'user';
+  return `<div class="clarification-log practice-log" role="region" aria-label="다온이와의 대화" tabindex="0"
+      data-session="${escape(session.sessionId)}" data-last-message="${escape(messages.at(-1)?.id)}">
+      <details class="panel practice-situation"><summary>연습 상황</summary><p>${escape(session.practice.summarySnapshot?.event || session.title)}</p></details>
+      ${modeBadge}
+      ${messages.length ? renderMessages(messages) : renderMessages([{role:'assistant', content:'여기 있어요. 어떤 말부터 건네고 싶으세요?'}])}
+      ${awaitingReply ? button('reply','응답 다시 받기','small secondary practice-retry') : ''}
+      ${alerts}
+    </div>
+    <div class="clarification-dock practice-controls">
+      ${saveStatus}
+      <div class="composer"><textarea id="message" rows="1" aria-label="다온이에게 보낼 메시지" placeholder="다온이에게 메시지 입력" ${awaitingReply ? 'disabled' : ''}>${escape(draft.message || '')}</textarea>
+        ${button('message','보내기','primary', !draft.message?.trim() || awaitingReply ? 'disabled' : '')}</div>
+    </div>`;
+}
+
+function content(){
+  const s=active,d=drafts[screen]||{};
+  const candidatePending=s?.summaryCandidate&&!s.summaryCandidate.confirmedRevision;
+  if(screen==='home')return homeContent();
+  if (screen === 'login' || screen === 'signup') return authContent(screen === 'signup');
+  if (screen === 'concern') return `<div class="intro"><h2>어떤 일이 있었나요?</h2></div>
+    ${guide()}
+    <label class="field" for="concern">나의 이야기<textarea id="concern" rows="5" placeholder="어떤 일이 있었는지 편하게 적어 주세요.">${escape(concern)}</textarea></label>
+    <div class="actions">${button('create','이야기 시작하기','primary',!concern.trim() ? 'disabled' : '')}</div>`;
+  if (screen === 'summary') {
+    const values = summaryValues();
+    return `<div class="intro"><h2>이렇게 정리해 봤어요</h2><p class="hint">내 마음과 다른 부분은 직접 고칠 수 있어요.</p></div>
+      ${candidatePending && s.summary ? button('candidate','새 요약 제안 확인하기','secondary') : ''}
+      ${Object.entries(summaryLabels).map(([key,label])=>`<label class="field summary-field" for="summary-${key}">
+        <span class="field-label">${label}<small>${s.summary ? '사용자 확인' : 'AI 제안'}</small></span>
+        <textarea id="summary-${key}" data-summary="${key}" rows="2">${escape(values[key] || '')}</textarea>
+      </label>`).join('')}
+      <div class="actions">
+        ${button('practice-start','AI와 대화 연습하기','primary')}
+        <div class="action-row">${button('summary-save','수정 내용 저장하기','secondary')}${go('clarification','조금 더 이야기하기','secondary')}</div>
+      </div>`;
+  }
+  if (screen === 'transcript') {
+    const completed = s.status === 'completed';
+    return `<div class="transcript">${renderMessages(s.practice.messages)}</div>
+      <div class="actions">${go(completed ? 'feedback' : 'reflection', completed ? '피드백으로' : '돌아보기로', 'secondary')}</div>`;
+  }
+  if (screen === 'reflection') {
+    const turns = s.practice.messages.filter(message => message.role === 'user');
+    return `<div class="reflection-note">
+      <div class="reflection-recap">
+        <div class="reflection-meta">
+          <span>${turns.length ? `내 마지막 메시지 · 총 ${turns.length}개` : '아직 보낸 메시지가 없어요.'}</span>
+          ${go('transcript','대화 전체 돌아보기','small text')}
+        </div>
+        ${turns.length ? `<blockquote>${escape(turns.at(-1).content)}</blockquote>` : ''}
+      </div>
+      <h2><label for="thought">연습을 마치고<br>어떤 생각이 남았나요?</label></h2>
+      <textarea id="thought" rows="4" placeholder="기억에 남는 말이나 다음에 해 보고 싶은 말을 적어 보세요.">${escape(d.thought ?? s.reflection.thought)}</textarea>
+    </div>
+    <div class="actions">${button('feedback','피드백 보기','primary')}</div>`;
+  }
+  if (screen === 'me') return `<div class="card profile-card">
+    <span class="profile-avatar" aria-hidden="true">나</span>
+    <div><h2>${escape(account.name)}</h2><p class="hint">${escape(account.email)}</p></div>
+  </div>
+  <div class="home-group"><h2>계정 설정</h2>
+    <div class="settings-list">
+      ${go('profile','계정 정보 수정')}${go('password','비밀번호 변경')}${go('logout','로그아웃')}
+    </div>
+    ${go('withdrawal','회원 탈퇴','text danger')}
+  </div>`;
+  if(screen==='profile')return `<div class="intro"><h2>계정 정보를 수정해요</h2><p class="hint">이름과 이메일을 확인해 주세요.</p></div><form id="profile-form">${input('name','이름','text',account.name,'','name')}${input('email','이메일','email',account.email,'','email')}</form><div class="actions">${button('profile-save','수정 내용 저장하기','primary')}</div>`;
+  if(screen==='password')return `<div class="intro"><h2>비밀번호를 변경해요</h2></div><form id="password-form">${input('currentPassword','현재 비밀번호','password','','','current-password')}${input('newPassword','새 비밀번호','password','',`${config.passwordMinLength||8}자 이상`,'new-password')}${input('passwordConfirmation','새 비밀번호 확인','password','','','new-password')}</form><div class="actions">${button('password-save','비밀번호 변경하기','primary')}</div>`;
+  if(screen==='logout')return `<div class="intro"><h2>로그아웃할까요?</h2><p class="hint">저장한 대화는 다음 로그인 후 이어볼 수 있어요.</p></div><div class="actions">${go('me','취소')}${button('logout','로그아웃','primary')}</div>`;
+  if(screen==='withdrawal')return `<div class="intro"><h2>회원 탈퇴를 진행할까요?</h2><p class="hint">탈퇴하면 계정과 이 계정에 저장한 대화, 요약, 돌아보기, 피드백을 삭제해요. 삭제 후에는 복구할 수 없어요.</p></div><p class="hint">외부 AI에 이미 전달된 데이터와 백업은 별도 보존 정책이 적용될 수 있어요.</p><div class="actions">${go('me','취소')}${button('withdraw','탈퇴 계속하기','danger')}</div>`;
+  if(screen==='report')return reportEditor.content();
+  return '';
+}
+function fitClarificationViewport(log = app.querySelector('.clarification-log')) {
+  const viewport = window.visualViewport;
+  if (!log || !viewport || viewport.scale !== 1) {
+    app.style.removeProperty('--clarification-visible-height');
     return;
   }
-  $('partner-label').textContent = practice.badge;
-  $('practice-scene').textContent = practice.scene ? `장면: ${practice.scene}` : '';
-  $('chat-subtitle').textContent = `목표: ${practice.goal} · 난이도 ${practice.difficulty_label}`;
-  renderThread('messages', practice.turns, {user: '나', partner: `${practice.role_label} (다온)`, check: '다온 · 확인'});
-  $('partner-emotion').textContent = practice.emotion_label;
-  ['defensive', 'listening', 'accepting'].forEach(key => $('emotion-' + key).classList.toggle('on', key === practice.emotion));
-  $('conversation-count').textContent = `${practice.turnCount} / ${practice.max_turns} 회`;
-  $('conversation-meter').style.width = `${practice.turnCount / practice.max_turns * 100}%`;
-  const open = !practice.ended && !ai.crisis && !ai.busy;
-  ['message', 'send-button', 'hint-button'].forEach(id => { $(id).disabled = !open; });
-  $('feedback-button').disabled = ai.busy || !practice.turnCount || practice.ended === 'safety_stop';
-  $('practice-ended').hidden = !practice.ended;
-  $('practice-ended').textContent = practice.ended ? endedMessages[practice.ended] || '' : '';
-  $('practice-restart').hidden = !practice.ended || Boolean(ai.crisis);
+  const atBottom = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+  app.style.setProperty('--clarification-visible-height', `${viewport.height}px`);
+  if (atBottom) log.scrollTop = log.scrollHeight;
 }
-async function sendMessage() {
-  const practice = ai.practice;
-  if (ai.busy || !practice || practice.ended || !ai.token) return;
-  const content = $('message').value.trim(); $('practice-error').textContent = '';
-  if (!content) { $('practice-error').textContent = '메시지를 입력해 주세요.'; $('message').focus(); return; }
-  const version = ai.version;
-  ai.busy = true;
-  practice.turns.push({role: 'user', text: content}); $('message').value = ''; $('hint-box').hidden = true; renderPractice();
-  try {
-    const body = await api('/api/practice', {state: ai.token, message: content});
-    if (version !== ai.version || practice !== ai.practice) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'practice')) return;
-    practice.turns.push({role: 'partner', text: body.reply.line, action: body.reply.action});
-    Object.assign(practice, {emotion: body.emotion, emotion_label: body.emotion_label, turnCount: body.turn_count, ended: body.ended});
-  } catch (error) {
-    if (version !== ai.version || practice !== ai.practice) return;
-    practice.turns.pop(); $('message').value = content; showError('practice-error', error);
-  } finally {
-    if (version === ai.version) { ai.busy = false; renderPractice(); }
-  }
-}
-$('send-button').addEventListener('click', sendMessage);
-onEnter('message', sendMessage);
-$('hint-button').addEventListener('click', async () => {
-  if (ai.busy || !ai.practice || ai.practice.ended) return;
-  const version = ai.version;
-  ai.busy = true; $('practice-error').textContent = ''; setBusy($('hint-button'), true, '막히면 힌트 받기');
-  try {
-    const body = await api('/api/practice/hint', {state: ai.token});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'practice')) return;
-    $('hint-text').textContent = body.hint; $('hint-box').hidden = false;
-  } catch (error) { if (version === ai.version) showError('practice-error', error); }
-  finally { if (version === ai.version) { ai.busy = false; setBusy($('hint-button'), false, '막히면 힌트 받기'); renderPractice(); } }
-});
-$('hint-use').addEventListener('click', () => { $('message').value = $('hint-text').textContent; $('message').focus(); });
-$('practice-restart').addEventListener('click', () => (ai.practice
-  ? startPractice(ai.practice.goal, ai.partner, ai.practice.difficulty, 'practice-error') : undefined));
 
-// ---- 03 대화 피드백: 인용은 서버가 원문과 대조한 것만 온다.
-function quoteItem(item, withAlternative) {
-  const box = element('div', 'quote-item');
-  const head = element('div', 'quote-head');
-  head.append(element('b', 'turn-badge', item.turn_id));
-  if (item.criterion) head.append(element('span', 'criterion', item.criterion));
-  box.append(head, element('p', 'quote-text', `“${item.quote}”`));
-  if (item.comment) box.append(element('p', 'quote-comment', item.comment));
-  if (withAlternative && item.alternative) {
-    const alternative = element('p', 'quote-alt');
-    alternative.append(element('span', '', '이렇게 말해 볼 수 있어요 '), element('strong', '', item.alternative));
-    box.append(alternative);
-  }
-  return box;
-}
-function renderFeedback(feedback) {
-  $('feedback-mode').textContent = modeLabel(ai.mode);
-  $('feedback-goal-label').textContent = feedback.goal.label;
-  $('feedback-goal-label').classList.toggle('achieved', feedback.goal.status === 'achieved');
-  $('feedback-goal').textContent = feedback.goal.text;
-  $('feedback-goal-meta').textContent = `목표: ${feedback.goal.goal_text} · ${feedback.end_label}`;
-  const strengths = $('feedback-strengths'); strengths.replaceChildren();
-  if (!feedback.strengths.length) strengths.append(element('p', 'muted', '이번 연습에서는 근거로 들 만한 발화가 아직 적어요.'));
-  feedback.strengths.forEach(item => strengths.append(quoteItem(item, false)));
-  const improvements = $('feedback-improvements'); improvements.replaceChildren();
-  feedback.improvements.forEach(item => improvements.append(quoteItem(item, true)));
-  $('feedback-improvements-block').hidden = !feedback.improvements.length;
-  const turning = $('feedback-turning'); turning.replaceChildren();
-  if (feedback.turning_point) turning.append(quoteItem(feedback.turning_point, false));
-  $('feedback-turning-block').hidden = !feedback.turning_point;
-  $('feedback-change').textContent = feedback.change || '연습을 조금 더 이어 가면 달라진 점을 비교해 볼 수 있어요.';
-  $('feedback-next').textContent = feedback.next_step;
-  $('feedback-coverage').textContent = feedback.coverage || '';
-  $('care-notice').hidden = !ai.care; $('care-notice').textContent = ai.careNotice;
-  $('feedback-empty').hidden = true; $('feedback-result').hidden = false;
-}
-$('feedback-button').addEventListener('click', async () => {
-  const practice = ai.practice;
-  if (ai.busy || !practice || !practice.turnCount) return;
-  const version = ai.version;
-  ai.busy = true; $('practice-error').textContent = ''; setBusy($('feedback-button'), true, '대화 피드백 받기 →');
-  try {
-    const body = await api('/api/feedback', {state: ai.token});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'practice')) return;
-    practice.ended = body.feedback.end_reason;
-    renderFeedback(body.feedback); showScreen('feedback');
-  } catch (error) { if (version === ai.version) showError('practice-error', error); }
-  finally { if (version === ai.version) { ai.busy = false; setBusy($('feedback-button'), false, '대화 피드백 받기 →'); renderPractice(); } }
-});
-$('retry-practice').addEventListener('click', () => (ai.practice
-  ? startPractice(ai.practice.goal, ai.partner, ai.practice.difficulty, 'feedback-error') : undefined));
-
-// ---- 상담 전 준비 노트(선택): 사용자가 검토한 뒤에만 복사하거나 내려받는다.
-$('note-open').addEventListener('click', () => { $('prep-note').hidden = false; $('prep-note').scrollIntoView({behavior: 'smooth', block: 'start'}); });
-$('prep-note-generate').addEventListener('click', async () => {
-  if (ai.busy || !ai.token || !ai.summaryConfirmed) { $('prep-note-error').textContent = '상황 정리를 확인한 뒤 만들 수 있어요.'; return; }
-  const version = ai.version;
-  ai.busy = true; $('prep-note-error').textContent = ''; $('prep-note-status').textContent = ''; setBusy($('prep-note-generate'), true, '초안 만들기');
-  try {
-    const body = await api('/api/note', {state: ai.token, help_wanted: $('prep-note-help').value.trim()});
-    if (version !== ai.version) return;
-    ai.token = body.state;
-    if (handleSafety(body, 'note')) return;
-    $('prep-note-draft').value = body.note.text;
-    $('prep-note-reviewed').checked = false; $('prep-note-copy').disabled = true; $('prep-note-download').disabled = true;
-    $('prep-note-result').hidden = false;
-  } catch (error) { if (version === ai.version) showError('prep-note-error', error); }
-  finally { if (version === ai.version) { ai.busy = false; setBusy($('prep-note-generate'), false, '초안 만들기'); } }
-});
-$('prep-note-reviewed').addEventListener('change', () => {
-  const reviewed = $('prep-note-reviewed').checked;
-  $('prep-note-copy').disabled = !reviewed; $('prep-note-download').disabled = !reviewed;
-});
-$('prep-note-copy').addEventListener('click', async () => {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText($('prep-note-draft').value);
-    $('prep-note-status').textContent = '복사했어요. 보여 줄 곳에 붙여 넣어 주세요.';
-  } catch { $('prep-note-status').textContent = '복사하지 못했어요. 초안을 직접 선택해 복사해 주세요.'; }
-});
-$('prep-note-download').addEventListener('click', () => {
-  if (typeof Blob === 'undefined' || typeof URL === 'undefined') return;
-  const url = URL.createObjectURL(new Blob([$('prep-note-draft').value], {type: 'text/plain;charset=utf-8'}));
-  const link = element('a'); link.href = url; link.download = '상담-전-준비-노트.txt';
-  document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-  $('prep-note-status').textContent = '내려받았어요.';
-});
-
-// ---- 위기 화면: 검토된 고정 문구와 도움 버튼을 먼저 보여 주고, 원하면 다온의 지원 대화로 이어진다.
-function enterCrisis(crisis) {
-  ai.crisis = crisis;
-  if (ai.practice && !ai.practice.ended) ai.practice.ended = 'safety_stop';
-  renderCrisis(); showScreen(current); renderPractice();
-}
-function renderCrisis() {
-  const crisis = ai.crisis;
-  if (!crisis) return;
-  $('crisis-panel').classList.toggle('urgent', crisis.level === 'urgent');
-  $('crisis-title').textContent = crisis.title;
-  $('crisis-message').textContent = crisis.message;
-  const contacts = $('crisis-contacts'); contacts.replaceChildren();
-  if (ai.region === 'KR') {
-    for (const contact of crisis.contacts) {
-      const link = element('a', 'crisis-call');
-      link.setAttribute('href', contact.tel);
-      link.append(element('strong', '', `${contact.name} ${contact.number}`), element('small', '', [contact.note, contact.action].filter(Boolean).join(' · ')));
-      contacts.append(link);
+function render(){
+  const oldLog = app.querySelector('.clarification-log');
+  const oldScroll = oldLog?.scrollTop;
+  const previousTurn = oldLog?.dataset.lastMessage;
+  const isClarification = screen === 'clarification';
+  const isFeedback = screen === 'feedback';
+  const isPractice = screen === 'practice';
+  app.classList.toggle('clarification-shell', isClarification || isPractice);
+  app.classList.toggle('feedback-shell', isFeedback);
+  app.classList.toggle('practice-shell', isPractice);
+  app.classList.toggle('reflection-shell', screen === 'reflection');
+  const hasTabs = account && ['home','me'].includes(screen);
+  app.classList.toggle('has-main-tabs', Boolean(hasTabs));
+  const showBack = !['home','login'].includes(screen) && (screen !== 'me' || trail.at(-1) !== 'home');
+  const showMenu = account && ['summary','practice','reflection','feedback','transcript','report'].includes(screen);
+  const screenStyle = ({
+    home:'home-screen', login:'auth-screen', signup:'auth-screen',
+    practice:'clarification-screen practice-screen', clarification:'clarification-screen', feedback:'feedback-screen', reflection:'reflection-screen',
+  })[screen] || '';
+  const saveStatus = '<div id="save-status" class="save-status" role="status" aria-live="polite"></div>';
+  const modeBadge = steps.includes(screen) ? `<span class="mode">${mode()}</span>` : '';
+  const pending = active?.pendingOperation && steps.includes(screen)
+    ? `<div class="panel"><p>이전 AI 요청의 처리 상태를 확인해 주세요. 자동으로 다시 실행하지 않아요.</p>${button('reload-session','기록 다시 열기','small')}${button('operation-reset','60초 이상 중단된 작업 해제','small')}</div>`
+    : '';
+  const error = `<p id="error" class="error" role="alert">${escape(errorMessage)}</p>${active && errorMessage ? button('reload-session','최신 기록 다시 열기','small') : ''}`;
+  const readOnly = active?.status === 'completed' && ['feedback','transcript'].includes(screen)
+    ? '<p class="readonly">완료한 대화 · 저장된 기록을 보고 있어요.</p>' : '';
+  app.innerHTML = `<header class="header">
+      ${showBack ? button('back','‹','back','aria-label="뒤로 가기"') : ''}
+      <h1>${names[screen]}</h1>
+      ${isPractice ? button('practice-finish','연습 마치기','small text') : ''}
+      ${showMenu ? button('menu','···','menu-button',`aria-label="더보기 메뉴" aria-expanded="${menuOpen}"`) : ''}
+      ${menuOpen ? `<nav class="menu" id="menu" aria-label="더보기">${go('home','홈 화면 가기')}${go('me','마이페이지 설정')}</nav>` : ''}
+    </header>
+    <section class="screen ${screenStyle}" aria-busy="${busy}"${hasTabs ? ' aria-label="본문" tabindex="0"' : ''}>
+      ${isClarification ? clarificationContent(active, pending + error, saveStatus, modeBadge)
+        : isPractice ? practiceContent(active, drafts.practice || {}, pending + error, saveStatus, modeBadge)
+        : isFeedback ? feedbackContent(active, pending + readOnly + error, saveStatus, modeBadge)
+        : pending + readOnly + content() + error + modeBadge}
+    </section>
+    ${isClarification || isPractice || isFeedback ? '' : saveStatus}
+    ${hasTabs ? mainTabs() : ''}`;
+  app.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();run(()=>act(screen==='signup'||screen==='login'?'auth':screen==='profile'?'profile-save':'password-save'));}));
+  if (isFeedback) feedbackCard.mount(app.querySelector('.feedback-screen'), active.feedback);
+  if(busy)app.querySelectorAll('button,input,textarea').forEach(node=>node.disabled=true);updateSaveStatus();
+  const log = app.querySelector('.clarification-log');
+  fitClarificationViewport(log);
+  if (log) {
+    const follow = !oldLog || oldLog.dataset.session !== log.dataset.session
+      || oldLog.dataset.lastMessage !== log.dataset.lastMessage || errorMessage;
+    log.scrollTop = follow ? log.scrollHeight : oldScroll;
+    if (isPractice && previousTurn !== log.dataset.lastMessage) {
+      const row = log.querySelector('.message-row.assistant:last-child');
+      const sprite = row?.querySelector('.coach-sprite');
+      if (sprite) speakingCharacter.play(sprite, row.querySelector('.bubble'));
     }
   }
-  $('crisis-region-note').hidden = ai.region === 'KR'; $('crisis-region-note').textContent = crisis.other_region;
-  document.querySelectorAll('[data-region]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.region === ai.region)));
-  $('support-guide').textContent = crisis.support_guide;
-  renderThread('support-messages', ai.support, {user: '나', daon: '다온'});
-  // 위기 화면은 위기를 일으킨 요청이 끝나기 전에 열리므로, 지원 대화 요청 상태만 따로 본다.
-  $('support-input').disabled = ai.supportBusy; $('support-send').disabled = ai.supportBusy;
-  $('crisis-resume').hidden = !crisis.can_resume; $('crisis-resume').disabled = ai.supportBusy;
 }
-document.querySelectorAll('[data-region]').forEach(button => button.addEventListener('click', () => { ai.region = button.dataset.region; renderCrisis(); }));
-async function sendSupport() {
-  if (ai.supportBusy || !ai.crisis || !ai.token) return;
-  const content = $('support-input').value.trim(); $('support-error').textContent = '';
-  if (!content) { $('support-error').textContent = '하고 싶은 말을 적어 주세요.'; return; }
-  ai.supportBusy = true; ai.support.push({role: 'user', text: content}); $('support-input').value = ''; renderCrisis();
-  try {
-    const body = await api('/api/support', {state: ai.token, action: 'message', message: content, region: ai.region});
-    ai.token = body.state;
-    ai.support.push({role: 'daon', text: body.reply});
-    if (body.safety && body.safety.crisis) ai.crisis = body.safety.crisis;
-  } catch (error) {
-    ai.support.pop(); $('support-input').value = content;
-    $('support-error').textContent = error.message || '보내지 못했어요. 다시 시도해 주세요.';
-  } finally { ai.supportBusy = false; renderCrisis(); }
+function formData(id){const form=document.getElementById(id);return form.reportValidity()?Object.fromEntries(new FormData(form)):null;}
+async function openSession(id){await saveDraft(true);setActive(await api(`/sessions/${encodeURIComponent(id)}`),true);trail.push(screen);screen=active.status==='completed'?'feedback':active.currentStep;errorMessage=active.lastError?.message||'';route();render();}
+async function act(action,target){
+  if(action==='operation-reset'){await command('operations/reset');return;}
+  if(action==='reload-session'){const dirty=steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{});if(dirty&&!window.confirm('작성 중인 입력을 버리고 서버의 최신 기록을 불러올까요? 필요한 내용은 먼저 복사해 주세요.'))return;setActive(await api(`/sessions/${active.sessionId}`),true);return;}
+  if(action==='menu'){menuOpen=!menuOpen;render();return;}
+  if(action==='back'){if(menuOpen){menuOpen=false;render();return;}if(!trail.length&&!account){history.back();return;}const destination=screen==='concern'?'home':trail.pop()||(account?'home':'login');if(screen==='concern'){concern='';creationKey=null;}await navigate(destination,false);return;}
+  if(action==='auth'){const data=formData('auth-form');if(!data)return;if(screen==='signup'&&data.password!==data.passwordConfirmation)throw new Error('비밀번호 확인이 일치하지 않아요.');account=await api(`/auth/${screen==='signup'?'sign-up':'login'}`,data);forms={};active=null;drafts={};await navigate('home');return;}
+  if(action==='new'){concern='';creationKey=null;await navigate('concern');active=null;drafts={};return;}
+  if(action==='open'){await openSession(target.dataset.session);return;}
+  if(action==='report'){
+    const selected = await api('/sessions/' + encodeURIComponent(target.dataset.session));
+    setActive(selected, true); reportEditor.open(selected); await navigate('report'); return;
+  }
+  if(action.startsWith('report-')) { await reportEditor.act(action,active); return; }
+  if(action==='create'){if(!concern.trim())return;creationKey||=key();setActive(await api('/sessions',{initialConcern:concern},'POST',creationKey),true);creationKey=null;drafts={};trail.push('home');screen='clarification';route();await command('clarification/questions');return;}
+  if(action==='save-draft'){await saveDraft(true);return;}
+  if(action==='question'){await saveDraft(true);await command('clarification/questions');return;}
+  if(action==='answer'){const value=drafts.clarification?.answer;if(!value?.trim())return;await saveDraft(true);await command('clarification/answers',{content:value,questionId:active.clarification.messages.at(-1).id});drafts.clarification={answer:''};await command('clarification/questions');return;}
+  if(action==='summarize'){await saveDraft(true);await command('summary/generations');drafts.summary=structuredClone(active.drafts.summary||{});trail.push(screen);screen='summary';route();return;}
+  if(action==='candidate'){const candidate=active.summaryCandidate,preview=Object.entries(summaryLabels).map(([k,label])=>`${label}\n${candidate[k]}`).join('\n\n');if(window.confirm(preview+'\n\n이 제안을 편집 칸에 적용할까요? 저장한 요약은 저장 버튼을 누를 때 변경돼요.')){drafts.summary=Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,candidate[k]]));await saveDraft(true);}return;}
+  if(action==='summary-save'||action==='practice-start'){await saveDraft(true);const value=summaryValues();await command('summary',Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,value[k]||''])),'PUT');drafts.summary=structuredClone(active.drafts.summary);saveNote='확인한 요약을 저장했어요.';if(action==='practice-start'){await command('practice/start');trail.push('summary');screen='practice';route();}return;}
+  if(action==='message'){const value=drafts.practice?.message;if(!value?.trim())return;await saveDraft(true);try{await command('practice/messages',{content:value});drafts.practice={message:''};}catch(error){if(error.saved)drafts.practice={message:''};throw error;}return;}
+  if(action==='reply'){await command('practice/replies');return;}
+  if(action==='practice-finish'){await saveDraft(true);await command('practice/finish');trail.push(screen);screen='reflection';route();return;}
+  if(action==='feedback'){await saveDraft(true);await command('reflection',{thought:drafts.reflection?.thought??active.reflection.thought},'PUT');await command('feedback/generations');trail.push(screen);screen='feedback';route();return;}
+  if(action==='complete'){await command('complete');await navigate('home');return;}
+  if(action==='profile-save'){const data=formData('profile-form');if(data){account=await api('/me',data,'PATCH');forms.profile={};await navigate('me');}return;}
+  if(action==='password-save'){const data=formData('password-form');if(data){await api('/me/password',data);forms.password={};await navigate('me');}return;}
+  if(action==='logout'){await api('/auth/logout',{});account=null;active=null;drafts={};forms={};sessions=[];trail=[];screen='login';route();return;}
+  if(action==='withdraw'){if(!window.confirm('최종 확인\n이 계정과 저장한 모든 대화를 삭제하고 탈퇴할까요?'))return;await api('/me',{confirmation:'DELETE'},'DELETE');account=null;active=null;drafts={};forms={};sessions=[];trail=[];screen='login';route();}
 }
-$('support-send').addEventListener('click', sendSupport);
-onEnter('support-input', sendSupport);
-$('crisis-resume').addEventListener('click', async () => {
-  if (ai.supportBusy || !ai.crisis) return;
-  ai.supportBusy = true; $('support-error').textContent = ''; renderCrisis();
+async function run(fn, action){
+  if (busy) return;
+  app.querySelectorAll('form').forEach(form => { forms[screen] = Object.fromEntries(new FormData(form)); });
+  const waitingForReply = screen === 'practice' && ['message', 'reply'].includes(action);
+  const waitingForQuestion = screen === 'clarification' && ['answer', 'question'].includes(action);
+  busy = true;
+  errorMessage = '';
+  app.querySelectorAll('button').forEach(node => node.disabled = true);
+  const section = app.querySelector('section');
+  section?.setAttribute('aria-busy', 'true');
+  if (waitingForReply) {
+    section.querySelector('#message').readOnly = true;
+    const log = section.querySelector('.practice-log');
+    if (action === 'message') log.insertAdjacentHTML('beforeend', renderMessages([{role:'user', content:drafts.practice.message}]));
+    log.insertAdjacentHTML('beforeend','<p class="hint practice-typing" role="status">다온이가 답장을 쓰고 있어요…</p>');
+    log.scrollTop = log.scrollHeight;
+  } else if (waitingForQuestion) {
+    const log = section.querySelector('.clarification-log');
+    section.querySelector('#answer').readOnly = true;
+    log.insertAdjacentHTML('beforeend','<p class="hint clarification-wait" role="status">다음 질문을 준비하고 있어요.</p>');
+    log.scrollTop = log.scrollHeight;
+  } else {
+    section?.insertAdjacentHTML('beforeend','<div class="busy-overlay" role="status" aria-live="polite"><div class="busy-card"><img src="/image.png" alt=""><strong>잠시만 기다려 주세요</strong><span>요청을 처리하고 있어요</span><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div></div>');
+  }
   try {
-    const body = await api('/api/support', {state: ai.token, action: 'resume'});
-    ai.token = body.state;
-    if (!body.resumed) return;
-    ai.crisis = null; ai.support = [];
-    showScreen(body.stage === 'practice' ? 'practice' : body.stage === 'note' ? 'feedback' : 'prepare');
+    await fn();
   } catch (error) {
-    if (error.body && error.body.safety && error.body.safety.crisis) ai.crisis = error.body.safety.crisis;
-    $('support-error').textContent = error.message;
-  } finally { ai.supportBusy = false; renderCrisis(); renderInterview(); renderPractice(); }
-});
-
-// ---- 04 일상 소통 미션
-$('note').addEventListener('input', () => { missionDraftVersion++; $('note-count').textContent = `${$('note').value.length} / 1000`; });
-document.querySelectorAll('input[name="mission"]').forEach(input => input.addEventListener('change', () => { missionDraftVersion++; }));
-function renderMissions(missions) {
-  const list = $('mission-list'); list.replaceChildren();
-  if (!missions.length) { list.append(element('div', 'list-empty', '아직 기록이 없어요. 첫 번째 작은 걸음을 남겨보세요.')); return; }
-  for (const mission of missions) {
-    const item = element('div', 'history-item');
-    item.append(element('strong', '', mission.mission), element('time', '', String(mission.created_at).slice(0, 10)), element('p', '', mission.note));
-    const remove = element('button', 'delete-mission', '기록 삭제');
-    remove.type = 'button';
-    remove.setAttribute('aria-label', `${mission.mission} 기록 삭제`);
-    remove.addEventListener('click', async () => {
-      if (!window.confirm('이 기록을 삭제할까요? 삭제 후에는 복구할 수 없어요.')) return;
-      remove.disabled = true; $('mission-error').textContent = ''; $('mission-success').textContent = '';
-      try { await api(`/api/missions/${encodeURIComponent(mission.id)}`, undefined, 'DELETE'); await loadMissions(); $('mission-success').textContent = '기록을 삭제했어요.'; }
-      catch (error) { $('mission-error').textContent = error.message; }
-      finally { remove.disabled = false; }
-    });
-    item.append(remove);
-    list.append(item);
+    errorMessage = error.message;
+  } finally {
+    busy = false;
+    render();
   }
 }
-async function loadMissions() {
-  try { const data = await api('/api/missions', undefined, undefined, false); renderMissions(data.missions); }
-  catch (error) { $('mission-list').replaceChildren(element('div', 'list-empty', `기록을 불러오지 못했어요. ${error.message}`)); }
+window.visualViewport?.addEventListener('resize', () => fitClarificationViewport());
+
+const deleteDialog = document.getElementById('delete-dialog');
+const confirmDelete = deleteDialog.querySelector('[data-confirm]');
+const cancelDelete = deleteDialog.querySelector('[data-cancel]');
+function askToDelete(id) {
+  const session = sessions.find(item => item.sessionId === id);
+  if (busy || !session || deleteDialog.open) return;
+  deleteDialog.dataset.session = id;
+  deleteDialog.querySelector('#delete-session-title').textContent = session.title;
+  deleteDialog.querySelector('[role="alert"]').textContent = '';
+  deleteDialog.showModal();
 }
-$('save-mission').addEventListener('click', async () => {
-  const selected = document.querySelector('input[name="mission"]:checked');
-  const note = $('note').value.trim(); $('mission-error').textContent = ''; $('mission-success').textContent = '';
-  if (!selected) { $('mission-error').textContent = '미션을 선택해 주세요.'; return; }
-  if (!note) { $('mission-error').textContent = '경험을 한 문장 이상 기록해 주세요.'; $('note').focus(); return; }
-  const version = missionDraftVersion;
-  setBusy($('save-mission'), true, '나의 경험 기록하기 →');
-  try {
-    await api('/api/missions', {mission: selected.value, note});
-    if (version === missionDraftVersion) { $('note').value = ''; $('note').dispatchEvent(new Event('input')); selected.checked = false; }
-    $('mission-success').textContent = '오늘의 작은 걸음을 기록했어요.';
-    await loadMissions();
-  } catch (error) { $('mission-error').textContent = error.message; }
-  finally { setBusy($('save-mission'), false, '나의 경험 기록하기 →'); }
+cancelDelete.addEventListener('click', () => deleteDialog.close());
+deleteDialog.addEventListener('cancel', event => {
+  if (confirmDelete.disabled) event.preventDefault();
 });
-showScreen(location.hash.slice(1) || 'prepare', false);
-renderPractice();
-loadMode();
-loadMissions();
+confirmDelete.addEventListener('click', async () => {
+  if (confirmDelete.disabled || !deleteDialog.open) return;
+  const id = deleteDialog.dataset.session;
+  confirmDelete.disabled = cancelDelete.disabled = true;
+  confirmDelete.textContent = '삭제 중…';
+  deleteDialog.querySelector('[role="alert"]').textContent = '';
+  try {
+    await api('/sessions/' + encodeURIComponent(id), {}, 'DELETE');
+  } catch (error) {
+    if (screen === 'login') {
+      deleteDialog.close();
+      errorMessage = error.message;
+      route();
+      render();
+      return;
+    }
+    if (error.code !== 'SESSION_NOT_FOUND') {
+      deleteDialog.querySelector('[role="alert"]').textContent = error.message;
+      return;
+    }
+  } finally {
+    confirmDelete.disabled = cancelDelete.disabled = false;
+    confirmDelete.textContent = '삭제하기';
+  }
+  const scroll = app.querySelector('.home-screen')?.scrollTop || 0;
+  sessions = sessions.filter(item => item.sessionId !== id);
+  if (active?.sessionId === id) {
+    active = null;
+    drafts = {};
+    trail = trail.filter(page => !steps.includes(page) && !['transcript','report'].includes(page));
+  }
+  deleteDialog.close();
+  render();
+  const home = app.querySelector('.home-screen');
+  if (home) { home.scrollTop = scroll; home.focus({preventScroll:true}); }
+});
+
+let gesture = null;
+app.addEventListener('pointerdown', event => {
+  const card = event.target.closest('[data-card-id]');
+  if (busy || !card || event.target.closest('button') || !event.isPrimary || event.button !== 0) return;
+  gesture = {id:event.pointerId, card, x:event.clientX, y:event.clientY, offset:0};
+});
+app.addEventListener('pointermove', event => {
+  if (gesture?.id !== event.pointerId) return;
+  const dx = event.clientX - gesture.x, dy = Math.abs(event.clientY - gesture.y);
+  if (dy > 12 && dy > dx) { clearGesture(); return; }
+  if (dx < 8 && !gesture.offset) return;
+  if (!gesture.card.hasPointerCapture(event.pointerId)) gesture.card.setPointerCapture(event.pointerId);
+  gesture.offset = Math.max(0, Math.min(dx, 96));
+  gesture.card.style.transform = `translateX(${gesture.offset}px)`;
+});
+function clearGesture() {
+  if (gesture) gesture.card.style.removeProperty('transform');
+  gesture = null;
+}
+app.addEventListener('pointercancel', clearGesture);
+app.addEventListener('lostpointercapture', event => {
+  if (gesture?.id === event.pointerId && event.target === gesture.card) clearGesture();
+});
+app.addEventListener('pointerup', event => {
+  if (gesture?.id !== event.pointerId) return;
+  const {card, offset} = gesture;
+  clearGesture();
+  if (offset >= 64) askToDelete(card.dataset.cardId);
+});
+app.addEventListener('click', event => {
+  const target = event.target.closest('button');
+  if (!target || target.disabled) return;
+  if (target.dataset.action === 'delete-session') { askToDelete(target.dataset.session); return; }
+  if (target.dataset.go && target.dataset.go !== screen) run(() => navigate(target.dataset.go));
+  if (target.dataset.action) run(() => act(target.dataset.action, target), target.dataset.action);
+});
+app.addEventListener('input',event=>{
+  const node=event.target;if(screen==='report'){reportEditor.input(node);return;}if(node.id==='concern'){concern=node.value;creationKey=null;const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim();return;}
+  if(!active||!steps.includes(screen))return;const field=node.dataset.summary||({answer:'answer',message:'message',thought:'thought'}[node.id]);if(!field)return;
+  if(!drafts[screen])drafts[screen]=screen==='summary'?Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,summaryValues()[k]||''])):{};drafts[screen][field]=node.value;
+  const send=app.querySelector(`[data-action="${node.id==='answer'?'answer':'message'}"]`);if(send&&['answer','message'].includes(node.id))send.disabled=!node.value.trim();
+  saveNote='입력 변경 · 아직 저장 전';updateSaveStatus();clearTimeout(saveTimer);if(!autoSavePaused)saveTimer=setTimeout(()=>saveDraft().catch(error=>{errorMessage=error.message;const alert=document.getElementById('error');if(alert)alert.textContent=errorMessage;}),800);
+});
+app.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&['answer','message'].includes(event.target.id)){event.preventDefault();run(()=>act(event.target.id),event.target.id);}});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuOpen){menuOpen=false;render();}});
+document.addEventListener('click',event=>{if(menuOpen&&!event.target.closest('#menu')&&!event.target.closest('[data-action="menu"]')){menuOpen=false;render();}});
+window.addEventListener('beforeunload',event=>{if(active&&steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{})){event.preventDefault();event.returnValue='';}});
+window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);if(!active||active.status==='completed'||!steps.includes(screen)||autoSavePaused)return;if(JSON.stringify(active.drafts[screen]||{})===JSON.stringify(drafts[screen]||{}))return;
+  fetch(`/api/v1/sessions/${active.sessionId}/state`,{method:'PATCH',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','X-Daon-Request':'1'},body:JSON.stringify({step:screen,draft:drafts[screen]||{},expectedVersion:active.version})}).catch(()=>{});
+});
+(async()=>{try{config=await api('/config');account=await api('/me');sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);if(location.hash.endsWith('/report') && active.status==='completed'){reportEditor.open(active);screen='report';}else screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();

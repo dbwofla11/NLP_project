@@ -1,0 +1,12 @@
+{
+  "name": "daon-workflow-checks",
+  "private": true,
+  "scripts": {
+    "check": "node --check frontend/app.js",
+    "test": "node tests/frontend.test.cjs",
+    "test:auth": "node tests/auth.test.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

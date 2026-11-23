@@ -2,6 +2,11 @@
 .tools
 .supabase-tools
 .deps
+.local-python
+.tts-models
+server-local.*.log
+.qa
+node_modules
 .venv*
 .env*
 __pycache__
