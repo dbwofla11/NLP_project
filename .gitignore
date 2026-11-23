@@ -156,3 +156,6 @@ __pycache__/
 .vercel/
 .tools/
 .supabase-tools/
+.qa/
+.local-python/
+.tts-models/

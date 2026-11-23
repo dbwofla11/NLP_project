@@ -1,0 +1,102 @@
+"""Transactional storage shared by SQLite development and private Postgres deployment."""
+import json
+import os
+import sqlite3
+from contextlib import contextmanager
+
+from fastapi import HTTPException
+
+SCHEMA = [
+    'CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS auth_tokens (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS conversation_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, version INTEGER NOT NULL, updated_at TEXT NOT NULL, document TEXT NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS sessions_owner_updated ON conversation_sessions(user_id, updated_at DESC)',
+    'CREATE INDEX IF NOT EXISTS tokens_owner ON auth_tokens(user_id)',
+    'CREATE TABLE IF NOT EXISTS request_keys (user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, request_key TEXT NOT NULL, fingerprint TEXT NOT NULL, session_id TEXT NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE, PRIMARY KEY(user_id, request_key))',
+]
+
+
+class Connection:
+    def __init__(self, raw, postgres=False):
+        self.raw, self.postgres = raw, postgres
+
+    def execute(self, sql, values=()):
+        return self.raw.execute(sql.replace('?', '%s') if self.postgres else sql, values)
+
+
+class Store:
+    def __init__(self, local_path):
+        self.local_path = local_path
+
+    @contextmanager
+    def connect(self):
+        url = os.environ.get('DAON_DATABASE_URL')
+        if url:
+            try:
+                import psycopg
+                from psycopg import sql
+                from psycopg.rows import dict_row
+                raw = psycopg.connect(url, row_factory=dict_row, prepare_threshold=None, connect_timeout=10)
+            except Exception as exc:
+                raise HTTPException(503, {'code': 'DATABASE_UNAVAILABLE', 'message': '회원 저장소에 연결하지 못했어요.'}) from exc
+            db = Connection(raw, True)
+            try:
+                with raw:
+                    # Schema is bootstrapped explicitly; never silently create hosted tables.
+                    schema = sql.Identifier(os.environ.get('DAON_DATABASE_SCHEMA', 'daon_private'))
+                    raw.execute(sql.SQL('SET LOCAL search_path TO {}').format(schema))
+                    yield db
+            finally:
+                raw.close()
+        else:
+            if os.environ.get('VERCEL') or os.environ.get('DAON_STORAGE') == 'supabase' or os.environ.get('SUPABASE_URL'):
+                raise HTTPException(503, {'code': 'DATABASE_NOT_CONFIGURED', 'message': '회원 저장소 설정이 필요해요.'})
+            raw = sqlite3.connect(self.local_path(), timeout=10)
+            raw.row_factory = sqlite3.Row
+            raw.execute('PRAGMA foreign_keys=ON')
+            try:
+                with raw:
+                    for statement in SCHEMA:
+                        raw.execute(statement)
+                    raw.execute('BEGIN IMMEDIATE')
+                    yield Connection(raw)
+            finally:
+                raw.close()
+
+    def bootstrap_postgres(self):
+        import psycopg
+        from psycopg import sql
+
+        schema = sql.Identifier(os.environ.get('DAON_DATABASE_SCHEMA', 'daon_private'))
+        with psycopg.connect(os.environ['DAON_DATABASE_URL'], prepare_threshold=None) as raw:
+            raw.execute(sql.SQL('CREATE SCHEMA IF NOT EXISTS {}').format(schema))
+            roles = ['PUBLIC'] + [row[0] for row in raw.execute("SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated')").fetchall()]
+            for role in roles:
+                raw.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM {}').format(schema, sql.SQL(role)))
+            raw.execute(sql.SQL('SET LOCAL search_path TO {}').format(schema))
+            for statement in SCHEMA:
+                raw.execute(statement)
+            for table in ('accounts', 'auth_tokens', 'conversation_sessions', 'request_keys'):
+                raw.execute(f'ALTER TABLE {table} ENABLE ROW LEVEL SECURITY')
+                for role in roles:
+                    raw.execute(f'REVOKE ALL ON {table} FROM {role}')
+
+
+def load_session(db, user_id, session_id):
+    row = db.execute('SELECT document FROM conversation_sessions WHERE id=? AND user_id=?', (session_id, user_id)).fetchone()
+    if not row:
+        raise HTTPException(404, {'code': 'SESSION_NOT_FOUND', 'message': '대화를 찾을 수 없어요.'})
+    return json.loads(row['document'])
+
+
+def save_session(db, user_id, document, previous_version):
+    document['version'] = previous_version + 1
+    cursor = db.execute('UPDATE conversation_sessions SET document=?, version=?, updated_at=? WHERE id=? AND user_id=? AND version=?',
+                        (json.dumps(document, ensure_ascii=False), document['version'], document['updatedAt'], document['sessionId'], user_id, previous_version))
+    if cursor.rowcount != 1:
+        raise HTTPException(409, {'code': 'VERSION_CONFLICT', 'message': '다른 화면에서 변경됐어요. 입력을 보존한 뒤 최신 기록을 다시 열어 주세요.'})
+
+
+if __name__ == '__main__':
+    Store(lambda: '').bootstrap_postgres()
+    print('Private workflow schema initialized.')
