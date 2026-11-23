@@ -2,6 +2,8 @@
 
 사용자가 제공한 `자연어처리.fig`의 **자연어처리 MVP** 섹션 18개 화면과 Notion 요구사항을 반영했다. 410px 화면, 주황색 액션, 둥근 입력 카드와 말풍선을 사용한다. 최신 DB 설계가 이전 기능·이벤트 문서와 충돌하는 경우 우선한다. 상세 기준과 인수 시나리오는 [구현 기준](implementation-v1.md)에 있다.
 
+OpenAI 모델을 쓰는 AI 파이프라인은 `backend/ai/`에 있다. 안전 분류, 상황 인식 인터뷰, 상황 정리, 상대 역할 대화 연습, 근거 있는 피드백, 상담 전 준비 노트를 `/api/prepare` 등 별도 API로 제공하며, 아직 아래 화면 흐름(`/api/v1`)에는 연결하지 않았다. 구조와 설계에서 바꾼 점은 [다온 AI 구현 설계](daon-ai.md)에 있다.
+
 ## 실행
 
 Python 3.11 이상에서 저장소 루트 기준으로 실행한다.
@@ -13,7 +15,7 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python backend/server.py
 ```
 
-`http://127.0.0.1:8000`에서 회원가입한다. 미리 생성한 계정이나 예시 세션은 없다. `.env.example`은 설정 예시이며 앱이 `.env` 파일을 자동으로 읽지는 않는다. 환경변수는 실행하는 셸 또는 배포 설정에서 지정한다.
+`http://127.0.0.1:8000`에서 회원가입한다. 미리 생성한 계정이나 예시 세션은 없다. `.env.example`은 설정 예시다. 서버는 시작할 때 저장소 루트의 `.env`를 읽으며, 이미 설정된 환경변수가 우선한다. 배포에서는 배포 설정의 환경변수로 지정한다.
 
 피드백의 캐릭터 동작과 항목별 말풍선은 `http://127.0.0.1:8000/feedback-preview.html`에서 로그인 없이 확인할 수 있다.
 
@@ -56,6 +58,41 @@ $env:DAON_AI_TOKEN = 'SERVER_ONLY_TOKEN'
 
 **평가 항목·척도·모델·페르소나 반영 규칙이 미정이므로 실제 정량 평가 모델은 연결하지 않았다.** 발화 ID에 연결된 평가 레코드에 `status=not_configured`, `scores=null`을 저장하며 점수를 임의로 만들지 않는다. 피드백 어댑터에는 이러한 평가 상태를 함께 전달한다. 완료한 대화 카드에서 상담 전 리포트를 열 수 있다. 확인한 요약과 선택한 추가 항목만 `counselor_report` 호출로 보내며, AI 미연결 시 확인한 문장을 배치해 초안을 만든다. 복사와 TXT 다운로드는 최종 검토 후 가능하다.
 
+## AI 파이프라인 (`backend/ai/`)
+
+`OPENAI_API_KEY`가 있으면 OpenAI 모델(또는 Codyssey 같은 OpenAI 호환 게이트웨이)로, 없으면 같은 흐름이 규칙 기반 예시 모델로 동작한다. 모든 대화 입력은 먼저 안전 분류를 거친다. 서버는 이 대화를 저장하지 않고, 상태를 HMAC으로 서명한 세션 토큰에 담아 주고받는다. 단계별 규칙과 코드 위치는 [다온 AI 구현 설계](daon-ai.md)에 있다.
+
+**현재 화면 흐름(`/api/v1`)에는 아직 연결하지 않았다.** 화면의 생성 응답은 위 'AI 어댑터와 평가'의 예시 모드 또는 `DAON_AI_URL` 어댑터를 따른다. 파이프라인은 아래 API로 따로 호출할 수 있다. 이전 예시 API(`/api/prepare`, `/api/practice`, `/api/feedback`)는 이 파이프라인으로 대체했다.
+
+| 경로 | 기능 |
+| --- | --- |
+| `GET /api/health` | 상태, AI 모드(`ai`/`demo`), 중계 게이트웨이 주소 |
+| `POST /api/prepare` | 상황 인식 인터뷰 한 턴. 첫 호출이 세션을 시작하며 AI 모드에서는 동의가 필요하다 |
+| `POST /api/summary`, `/api/summary/confirm` | 상황 정리 카드 생성·확인과 연습 목표 제안 |
+| `POST /api/practice/start`, `/api/practice`, `/api/practice/hint` | 상대 역할 연습 시작·대사·힌트 |
+| `POST /api/feedback`, `/api/note` | 근거를 인용한 피드백, 상담 전 준비 노트 |
+| `POST /api/support` | 위기 화면의 지원 대화와 다시 시작 |
+
+### 설정
+
+1. `.env.example`을 `.env`로 복사한다. `.env`는 Git에 포함되지 않는다.
+2. `OPENAI_API_KEY=` 자리에 API 키를 채운다. 비워 두면 예시 모드다. Codyssey에서 발급받은 키라면 `.env.example`의 [A] 묶음처럼 `OPENAI_BASE_URL=https://copa.codyssey.kr/v1`과 `OPENAI_MODEL`(예: `gpt-5.4-mini`)도 함께 채운다. Codyssey는 OpenAI 호환 Chat Completions만 제공하므로 주소를 보고 그 방식으로 자동 호출한다.
+3. 배포하거나 서버를 여러 개 띄울 때는 `DAON_SESSION_SECRET`에 32자 이상의 무작위 문자열을 채운다. 로컬에서 비워 두면 서버를 켤 때마다 임시 키를 쓰므로, 서버를 다시 켜면 진행 중이던 AI 대화를 처음부터 시작해야 한다.
+4. 서버를 다시 켜고 `/api/health`가 `"mode": "ai"`를 돌려주는지 확인한다.
+
+Vercel에서는 같은 이름의 환경변수를 넣고 다시 배포한다. Vercel에서 `DAON_SESSION_SECRET`이 없으면 AI 파이프라인 API가 503을 반환한다.
+
+| 변수 | 값 (Codyssey 기준) |
+| --- | --- |
+| `OPENAI_API_KEY` | Codyssey에서 발급받은 virtual key |
+| `OPENAI_BASE_URL` | `https://copa.codyssey.kr/v1` |
+| `OPENAI_MODEL` | `gpt-5.4` (Codyssey 모델 표의 OpenAI CHAT 모델) |
+| `OPENAI_JSON_MODE`, `OPENAI_TOKEN_PARAM`, `OPENAI_REASONING_EFFORT` | `prompt`, `max_completion_tokens`, `off` (`probe` 확인값. 넣지 않으면 서버가 뜰 때마다 확인 요청을 보냄) |
+| `DAON_SESSION_SECRET` | `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`로 새로 만든 값 |
+| `OPENAI_SESSION_HEADER` (선택) | `X-Codyssey-Session-Id` |
+
+배포 주소를 아는 사람은 누구나 AI 기능을 써서 Codyssey 토큰을 소모할 수 있다. Hobby 요금제에서는 비밀번호 보호를 쓸 수 없고, Deployment Protection의 Vercel Authentication(All Deployments)은 Vercel 계정으로 프로젝트에 접근 권한이 있는 사람만 들어오게 한다. 주소를 공유하기 전에 보호 방법을 정한다.
+
 ## API / DB
 
 새 API는 `/api/v1` 아래에 있다. 모든 회원 데이터는 쿠키 인증과 서버의 소유권 검사를 거친다. 쓰기 요청은 `Content-Type: application/json`, `X-Daon-Request: 1`이 필요하다.
@@ -93,6 +130,7 @@ Vercel 함수는 서울 Supabase 데이터베이스와 같은 지역인 `icn1`�
 
 ```powershell
 python -m unittest discover -s backend -v
+python scripts/daon_eval.py --demo
 npm ci
 npm run check
 npm test
@@ -100,3 +138,5 @@ npm run test:auth
 ```
 
 브라우저 검증은 설치된 Chrome/Chromium을 사용하며 실행 파일이 자동으로 발견되지 않으면 `CHROME_PATH`를 지정한다. 별도의 Python 실행 파일이 필요하면 `PYTHON`을 지정한다. 테스트는 임시 SQLite와 동적 localhost 포트만 사용하며 실제 운영 계정을 만들지 않는다. 화면 캡처는 무시되는 `.qa/results/`에 저장한다.
+
+AI 테스트(`backend/test_ai.py`)와 `daon_eval.py --demo`는 예시 모델과 가짜 모델을 사용하므로 API 키 없이 돌아가고 외부 호출을 하지 않는다. 실제 모델 점검은 키를 채운 뒤 `python scripts/daon_eval.py`로 실행하며 API 비용이 든다.

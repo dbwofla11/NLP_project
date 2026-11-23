@@ -1,5 +1,6 @@
 ﻿import io
 import json
+import logging
 import os
 import unittest
 import uuid
@@ -9,10 +10,14 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from backend import server
 
+logging.getLogger('daon.ai').setLevel(logging.ERROR)
+
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {'SUPABASE_URL': '', 'SUPABASE_PUBLISHABLE_KEY': '', 'DAON_STORAGE': '', 'VERCEL': ''})
+        self.env = patch.dict(os.environ, {'SUPABASE_URL': '', 'SUPABASE_PUBLISHABLE_KEY': '', 'DAON_STORAGE': '', 'VERCEL': '',
+                                           'OPENAI_API_KEY': '', 'OPENAI_BASE_URL': '', 'OPENAI_MODEL': '',
+                                           'DAON_SESSION_SECRET': ''})
         self.env.start()
         server.DB = str(Path(__file__).parent / ('test-' + uuid.uuid4().hex + '.db'))
         self.client = TestClient(server.app)
@@ -22,30 +27,26 @@ class ApiTests(unittest.TestCase):
         Path(server.DB).unlink(missing_ok=True)
         self.env.stop()
 
-    def test_conversation_is_labeled_demo_and_validates(self):
+    def test_pages_and_demo_mode_without_key(self):
         self.assertEqual(self.client.get('/').status_code, 200)
         self.assertEqual(self.client.get('/app.js').status_code, 200)
-        result = self.client.post('/api/prepare', json={'situation': '친구에게 서운함 전하기'})
-        self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json()['mode'], 'demo')
-        self.assertTrue(all(result.json()[k] for k in ('opening', 'topic', 'followup')))
-        self.assertEqual(self.client.post('/api/prepare', json={'situation': '  '}).status_code, 400)
-        messages = [{'role': 'user', 'content': 'x' * 1000}]
-        reply = self.client.post('/api/practice', json={'situation': '친구', 'messages': messages})
-        self.assertEqual(reply.status_code, 200)
-        self.assertLessEqual(len(reply.json()['reply']), 1000)
-        messages += [{'role': 'assistant', 'content': reply.json()['reply']}, {'role': 'user', 'content': '고마워'}]
-        self.assertEqual(self.client.post('/api/feedback', json={'situation': '친구', 'messages': messages}).status_code, 200)
-        for invalid in ([], [{'role': 'assistant', 'content': 'hi'}], [{'role': 'system', 'content': 'hi'}], [{'role': 'user', 'content': 'x' * 1001}]):
-            self.assertEqual(self.client.post('/api/feedback', json={'situation': '친구', 'messages': invalid}).status_code, 400)
-        self.assertEqual(self.client.post('/api/practice', json={'situation':'친구','messages':[{'role':'user','content':'x'}] * 31}).status_code, 400)
+        self.assertEqual(self.client.get('/api/health').json(), {'status': 'ok', 'mode': 'demo', 'relay': ''})
+        started = self.client.post('/api/prepare', json={'message': '친구에게 서운한 마음을 전하고 싶어요'})
+        self.assertEqual(started.status_code, 200)
+        self.assertEqual(started.json()['mode'], 'demo')
+        self.assertTrue(started.json()['interview']['message'])
+        self.assertEqual(self.client.post('/api/prepare', json={'message': '  '}).status_code, 400)
+        self.assertEqual(self.client.post('/api/prepare', json={'message': 'x' * 1001}).status_code, 400)
+        self.assertEqual(self.client.post('/api/practice', json={'state': started.json()['state'], 'message': ' '}).status_code, 400)
 
-    @patch('backend.server.urlopen', side_effect=AssertionError('Demo must not call an external AI service'))
-    def test_demo_has_no_external_ai_calls(self, _mock):
-        payload = {'situation': '친구와 대화', 'messages': [{'role': 'user', 'content': '안녕'}]}
-        self.assertEqual(self.client.post('/api/prepare', json={'situation': payload['situation']}).json()['mode'], 'demo')
-        self.assertEqual(self.client.post('/api/practice', json=payload).json()['mode'], 'demo')
-        self.assertEqual(self.client.post('/api/feedback', json=payload).json()['mode'], 'demo')
+    @patch('backend.ai.llm.urlopen', side_effect=AssertionError('Demo must not call an external AI service'))
+    @patch('backend.server.urlopen', side_effect=AssertionError('Demo must not call an external service'))
+    def test_demo_has_no_external_ai_calls(self, _server, _llm):
+        started = self.client.post('/api/prepare', json={'message': '친구와 대화하고 싶어요'})
+        self.assertEqual(started.json()['mode'], 'demo')
+        summary = self.client.post('/api/summary', json={'state': started.json()['state']})
+        self.assertEqual(summary.status_code, 200)
+        self.assertEqual(summary.json()['mode'], 'demo')
 
     def test_local_missions_persist_and_invalid_input_does_not_write(self):
         self.assertEqual(self.client.get('/api/config').json()['storage'], 'local')

@@ -159,3 +159,6 @@ __pycache__/
 .qa/
 .local-python/
 .tts-models/
+
+# Daon AI evaluation output (synthetic transcripts)
+scripts/out/
