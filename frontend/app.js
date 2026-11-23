@@ -9,6 +9,10 @@ const guideMessages={concern:'기억나는 장면부터 적어 주세요. 한두
 function guide(){const message=guideMessages[screen];return message?`<aside class="guide" aria-label="단계 안내"><div class="guide-avatar"><img src="/image.png" alt=""></div><div class="guide-bubble"><span class="guide-label">다온 코치</span><p>${message}</p></div></aside>`:'';}
 let screen='login',account=null,active=null,sessions=[],config={},drafts={},forms={},concern='',errorMessage='',busy=false,menuOpen=false;
 let trail=[],saveTimer,autoSavePaused=false,saveNote='',queue=Promise.resolve(),creationKey=null;
+// AI 연결: 시작 전 동의, 위기 화면의 지원 대화, 연습 목표 고르기는 화면에만 두는 입력이다.
+const freshConsent=()=>({transfer:false,sensitive:false,redact:''});
+const freshChoice=()=>({goal:null,partner:'original',custom:'',difficulty:'normal'});
+let consentDraft=freshConsent(),supportDraft='',practiceChoice=freshChoice(),restartPractice=false,errorCrisis=null;
 const uncertainRequests=new Map();
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const key=()=>crypto.randomUUID();
@@ -24,7 +28,7 @@ async function api(path,data,method='POST',requestKey){
   let response;
   try{response=await fetch('/api/v1'+path,options);}catch{const error=new Error('서버에 연결하지 못했어요. 입력을 유지했어요. 저장 여부는 기록을 다시 열어 확인해 주세요.');error.uncertain=true;throw error;}
   const result=await response.json();
-  if(!response.ok){const error=new Error(result.error?.message||'요청을 처리하지 못했어요.');error.code=result.error?.code;
+  if(!response.ok){const error=new Error(result.error?.message||'요청을 처리하지 못했어요.');error.code=result.error?.code;error.crisis=result.error?.crisis||null;
     if(result.data?.sessionId){active=result.data;error.saved=true;}
     if(response.status===401&&account){account=null;active=null;drafts={};screen='login';trail=[];}
     throw error;
@@ -32,7 +36,7 @@ async function api(path,data,method='POST',requestKey){
   return result.data;
 }
 function route(){history.replaceState(null,'',active && (steps.includes(screen)||['transcript','report'].includes(screen))?`#session/${active.sessionId}/${screen}`:`#${screen}`);}
-function setActive(value,restoreDrafts=false){active=value;if(restoreDrafts){drafts=structuredClone(value.drafts||{});autoSavePaused=false;}updateSaveStatus();}
+function setActive(value,restoreDrafts=false){if(value?.sessionId!==active?.sessionId){restartPractice=false;practiceChoice=freshChoice();supportDraft='';}active=value;if(restoreDrafts){drafts=structuredClone(value.drafts||{});autoSavePaused=false;}updateSaveStatus();}
 function updateSaveStatus(){const node=document.getElementById('save-status');if(node&&steps.includes(screen))node.innerHTML=escape(saveNote||(active?`마지막 저장 확인 · ${new Date(active.updatedAt).toLocaleTimeString('ko-KR')}`:''))+(autoSavePaused?button('save-draft','저장 다시 시도','small'):'');}
 async function mutation(action,data={},method='POST'){
   const path=`/sessions/${active.sessionId}/${action}`,identity=path+JSON.stringify(data);
@@ -60,17 +64,20 @@ async function navigate(target,remember=true){
     if(active.currentStep!==target)await command('state',{step:target,draft:drafts[target]||{}},'PATCH');
   }
   if(target==='home')sessions=await api('/sessions');if(remember)trail.push(previous);
-  screen=target;menuOpen=false;errorMessage='';route();render();window.scrollTo(0,0);
+  screen=target;menuOpen=false;errorMessage='';errorCrisis=null;route();render();window.scrollTo(0,0);
 }
 function renderMessages(messages){
   if(!messages.length)return '<div class="empty">아직 대화 기록이 없어요.</div>';
-  const assistantLabel = screen === 'clarification' ? '정리 코치' : '다온이';
+  const role = ['practice','transcript'].includes(screen) ? active?.ai?.practice?.roleLabel : '';
+  const assistantLabel = message => message.kind === 'safety_check' ? '다온 · 확인'
+    : screen === 'clarification' ? '정리 코치' : role ? `${role} (다온)` : '다온이';
   return `<div class="messages">${messages.map((message, index) => {
     const assistant = message.role === 'assistant';
     return `<div class="message-row ${message.role}">
       ${assistant ? `<div class="message-avatar">${screen === 'practice' && index === messages.length - 1 ? speakingCharacter.sprite() : '<img src="/image.png" alt="">'}</div>` : ''}
       <div class="message-body">
-        <span class="message-label">${assistant ? assistantLabel : '나'}</span>
+        <span class="message-label">${assistant ? escape(assistantLabel(message)) : '나'}</span>
+        ${message.action ? `<span class="message-action">${escape(message.action)}</span>` : ''}
         <div class="bubble">${escape(message.content)}</div>
         ${message.mode === 'demo' ? '<span class="hint">예시 응답</span>' : ''}
       </div>
@@ -78,6 +85,43 @@ function renderMessages(messages){
   }).join('')}</div>`;
 }
 function summaryValues(){return drafts.summary||active.summary||active.summaryCandidate||{};}
+const consentGiven=()=>consentDraft.transfer&&consentDraft.sensitive;
+const splitTerms=value=>value.split(/[,，]/).map(term=>term.trim()).filter(term=>term.length>=2).slice(0,10);
+const consentPayload=()=>({consent:{transfer:consentDraft.transfer,sensitive:consentDraft.sensitive},redactTerms:splitTerms(consentDraft.redact)});
+function consentBox(relay){
+  const transfer=relay?`답을 만들기 위해 대화 내용이 중계 서비스(${escape(relay)})를 거쳐 해외 AI API(OpenAI, 미국)로 전송되는 것을 확인했어요.`
+    :'답을 만들기 위해 대화 내용이 해외 AI API(OpenAI, 미국)로 전송되는 것을 확인했어요.';
+  return `<fieldset class="consent-box"><legend>시작 전에 확인해 주세요</legend>
+    <label class="check-row"><input type="checkbox" id="consent-transfer" ${consentDraft.transfer?'checked':''}><span>${transfer} <b>필수</b></span></label>
+    <label class="check-row"><input type="checkbox" id="consent-sensitive" ${consentDraft.sensitive?'checked':''}><span>마음 건강과 관련된 민감한 내용이 포함될 수 있음을 알고, 그 처리에 따로 동의해요. <b>필수</b></span></label>
+    <label class="field" for="redact-terms"><span>가릴 이름 <small class="hint">선택</small></span><input id="redact-terms" type="text" maxlength="200" value="${escape(consentDraft.redact)}" placeholder="예: 김민수, 다온전자"></label>
+    <p class="hint">실명이나 회사명을 적었다면 쉼표로 구분해 적어 주세요. AI에 보내기 전에 가려요. 다온은 AI이며 상담을 대신하지 않아요. 대화 기록은 내 계정에 저장돼요.</p>
+  </fieldset>`;
+}
+function sessionConsent(session){
+  if(!session?.ai?.consent?.required)return '';
+  return `<div class="panel consent-panel"><p>AI 연결 모드로 바뀌었어요. 이 대화를 AI로 이어 가려면 먼저 확인해 주세요.</p>${consentBox(session.ai.consent.relay)}${button('consent-give','동의하고 이어 가기','primary',consentGiven()?'':'disabled')}</div>`;
+}
+function crisisCard(crisis){
+  return `<section class="crisis-panel${crisis.level==='urgent'?' urgent':''}" role="alert" aria-labelledby="crisis-title">
+    <h2 id="crisis-title">${escape(crisis.title)}</h2>
+    <p>${escape(crisis.message)}</p>
+    <div class="crisis-contacts">${crisis.contacts.map(contact=>`<a class="crisis-call" href="${escape(contact.tel)}" aria-label="${escape(contact.action)}"><strong>${escape(contact.name)} ${escape(contact.number)}</strong>${contact.note?`<small>${escape(contact.note)}</small>`:''}</a>`).join('')}</div>
+    <p class="hint">${escape(crisis.otherRegion)}</p>
+  </section>`;
+}
+function crisisContent(session){
+  const crisis=session.ai.safety.crisis,log=session.ai.support||[];
+  return `${crisisCard(crisis)}
+    ${sessionConsent(session)}
+    <section class="support-chat" aria-label="다온과 이야기하기">
+      <p class="hint">${escape(crisis.supportGuide)}</p>
+      ${log.length?`<div class="messages">${log.map(item=>`<div class="message-row ${item.speaker==='user'?'user':'assistant'}"><div class="message-body"><span class="message-label">${item.speaker==='user'?'나':'다온'}</span><div class="bubble">${escape(item.text)}</div></div></div>`).join('')}</div>`:''}
+      <div class="composer"><textarea id="support" rows="1" aria-label="다온에게 이야기하기" placeholder="지금 마음을 적어 주세요">${escape(supportDraft)}</textarea>${button('support','보내기','primary',supportDraft.trim()?'':'disabled')}</div>
+    </section>
+    ${crisis.canResume?button('support-resume','다시 시작하기','secondary'):''}`;
+}
+const careNotice=session=>session.ai?.safety?.careNotice?`<p class="care-notice" role="note">${escape(session.ai.safety.careNotice)}</p>`:'';
 function sessionCard(session, featured = false) {
   const completed = session.status === 'completed';
   const sessionAttribute = `data-session="${escape(session.sessionId)}"`;
@@ -157,8 +201,10 @@ function clarificationContent(session, alerts, saveStatus, modeBadge) {
       data-session="${escape(session.sessionId)}" data-last-message="${escape(lastMessage?.id)}">
       <div class="panel situation-panel"><h2 class="session-title">${escape(session.title)}</h2></div>
       ${guide()}
+      ${careNotice(session)}
       ${modeBadge}
       ${renderMessages(messages)}
+      ${lastMessage?.kind === 'summary_offer' && count >= 3 ? `<div class="offer-actions">${button('summarize','네, 정리해 주세요','small secondary')}<p class="hint">더 이야기하고 싶으면 아래에 이어서 적어 주세요.</p></div>` : ''}
       ${alerts}
       ${needsQuestion ? button('question',messages.length ? '다음 질문 받기' : '첫 질문 받기','secondary') : ''}
       ${session.summary || session.summaryCandidate ? go('summary','저장한 요약 보기','secondary') : ''}
@@ -193,21 +239,68 @@ function feedbackContent(session, alerts, saveStatus, modeBadge) {
     </div>`;
 }
 
-function practiceContent(session, draft, alerts, saveStatus, modeBadge) {
-  const messages = session.practice.messages;
-  const awaitingReply = messages.at(-1)?.role === 'user';
-  return `<div class="clarification-log practice-log" role="region" aria-label="다온이와의 대화" tabindex="0"
-      data-session="${escape(session.sessionId)}" data-last-message="${escape(messages.at(-1)?.id)}">
+const practiceGoal = () => practiceChoice.custom.trim() || practiceChoice.goal;
+
+function practiceSetupContent(session, alerts, saveStatus, modeBadge) {
+  const setup = session.ai?.setup, previous = session.ai?.practice;
+  let body = `<div class="panel"><p>확인한 요약으로 연습 목표를 제안받아요.</p>${button('goals','연습 목표 제안 받기','secondary')}</div>`;
+  if (setup) {
+    const options = setup.alternativeOnly
+      ? setup.alternativeGoals.map(text => ({text, partner:'trusted', label:text}))
+      : [...setup.goals.map(text => ({text, partner:'original', label:text})),
+        {text:setup.alternativeGoals[0], partner:'trusted', label:`${setup.partnerLabel} 대신 믿을 만한 사람에게 털어놓는 연습 하기`}];
+    const note = setup.alternativeOnly
+      ? '이야기해 주신 상황에서는 원래 상대 대신, 믿을 만한 사람에게 털어놓는 연습을 할 수 있어요.'
+      : `${setup.partnerLabel}에게 말로 할 수 있는 목표를 하나 골라 주세요. 다온이 ${setup.partnerLabel} 역할을 맡아요.`;
+    const chosen = option => !practiceChoice.custom.trim() && practiceChoice.goal === option.text && practiceChoice.partner === option.partner;
+    body = `<section class="setup-card" aria-labelledby="setup-title">
+      <h2 id="setup-title">무엇을 연습해 볼까요?</h2>
+      <p class="hint">${escape(note)}</p>
+      <div class="goal-options" role="group" aria-label="연습 목표 후보">${options.map(option =>
+        `<button type="button" class="goal-option" data-action="pick-goal" data-goal="${escape(option.text)}" data-partner="${option.partner}" aria-pressed="${chosen(option)}">${escape(option.label)}</button>`).join('')}</div>
+      <label class="field" for="goal-custom">직접 쓰기<textarea id="goal-custom" rows="2" maxlength="100" placeholder="예: 다음 약속은 미리 알려 달라고 부탁하기">${escape(practiceChoice.custom)}</textarea></label>
+      <div class="difficulty"><span id="difficulty-label">상대 난이도</span><div class="chips" role="group" aria-labelledby="difficulty-label">${[['easy','쉬움'],['normal','보통'],['hard','어려움']].map(([value, label]) =>
+        `<button type="button" class="chip" data-action="pick-difficulty" data-difficulty="${value}" aria-pressed="${practiceChoice.difficulty === value}">${label}</button>`).join('')}</div></div>
+    </section>`;
+  }
+  return `<div class="clarification-log practice-log practice-setup" role="region" aria-label="연습 준비" tabindex="0"
+      data-session="${escape(session.sessionId)}" data-last-message="setup">
       <details class="panel practice-situation"><summary>연습 상황</summary><p>${escape(session.practice.summarySnapshot?.event || session.title)}</p></details>
+      ${previous?.ended ? `<p class="hint">지난 연습 · ${escape(previous.endedLabel || '')}</p>` : ''}
       ${modeBadge}
-      ${messages.length ? renderMessages(messages) : renderMessages([{role:'assistant', content:'여기 있어요. 어떤 말부터 건네고 싶으세요?'}])}
-      ${awaitingReply ? button('reply','응답 다시 받기','small secondary practice-retry') : ''}
+      ${body}
       ${alerts}
     </div>
     <div class="clarification-dock practice-controls">
       ${saveStatus}
-      <div class="composer"><textarea id="message" rows="1" aria-label="다온이에게 보낼 메시지" placeholder="다온이에게 메시지 입력" ${awaitingReply ? 'disabled' : ''}>${escape(draft.message || '')}</textarea>
-        ${button('message','보내기','primary', !draft.message?.trim() || awaitingReply ? 'disabled' : '')}</div>
+      ${setup ? button('practice-setup', previous ? '이 목표로 다시 연습하기' : '이 목표로 연습 시작하기', 'primary', practiceGoal() ? '' : 'disabled') : ''}
+    </div>`;
+}
+
+function practiceContent(session, draft, alerts, saveStatus, modeBadge) {
+  const practice = session.ai?.practice;
+  // 목표를 고르기 전, 요약이 바뀐 뒤, 안전 확인으로 멈춘 뒤에는 연습 준비부터 한다.
+  if (!practice || restartPractice || practice.ended === 'safety_stop') return practiceSetupContent(session, alerts, saveStatus, modeBadge);
+  const messages = session.practice.messages;
+  const awaitingReply = messages.at(-1)?.role === 'user';
+  const closed = Boolean(practice.ended);
+  return `<div class="clarification-log practice-log" role="region" aria-label="${escape(practice.roleLabel)} 역할의 다온이와 대화" tabindex="0"
+      data-session="${escape(session.sessionId)}" data-last-message="${escape(messages.at(-1)?.id)}">
+      <details class="panel practice-situation"><summary>연습 상황 · ${escape(practice.goal)}</summary><p>${escape(practice.scene)}</p><p>${escape(session.practice.summarySnapshot?.event || session.title)}</p></details>
+      <div class="practice-meta"><span class="role-badge">${escape(practice.badge)}</span><span>상대 · ${escape(practice.emotionLabel)}</span><span>${practice.turnCount}/${practice.maxTurns}회 · ${escape(practice.difficultyLabel)}</span></div>
+      ${careNotice(session)}
+      ${modeBadge}
+      ${renderMessages(messages)}
+      ${awaitingReply ? button('reply','응답 다시 받기','small secondary practice-retry') : ''}
+      ${closed ? `<div class="panel practice-ended"><p>${escape(practice.endedLabel)} · 이번 연습을 마쳤어요. 위의 '연습 마치기'로 돌아보거나 다시 연습할 수 있어요.</p>${button('practice-restart','다시 연습하기','small secondary')}</div>` : ''}
+      ${alerts}
+    </div>
+    <div class="clarification-dock practice-controls">
+      ${saveStatus}
+      ${practice.hint && !closed ? `<div class="hint-box" role="note"><span>힌트</span><p>${escape(practice.hint)}</p>${button('hint-use','입력창에 넣기','small text')}</div>` : ''}
+      ${closed ? '' : `<div class="practice-tools">${button('hint','막히면 힌트 받기','small text', awaitingReply ? 'disabled' : '')}</div>`}
+      <div class="composer"><textarea id="message" rows="1" aria-label="${escape(practice.roleLabel)}에게 보낼 메시지" placeholder="${escape(practice.roleLabel)}에게 메시지 입력" ${awaitingReply || closed ? 'disabled' : ''}>${escape(draft.message || '')}</textarea>
+        ${button('message','보내기','primary', !draft.message?.trim() || awaitingReply || closed ? 'disabled' : '')}</div>
     </div>`;
 }
 
@@ -219,7 +312,8 @@ function content(){
   if (screen === 'concern') return `<div class="intro"><h2>어떤 일이 있었나요?</h2></div>
     ${guide()}
     <label class="field" for="concern">나의 이야기<textarea id="concern" rows="5" placeholder="어떤 일이 있었는지 편하게 적어 주세요.">${escape(concern)}</textarea></label>
-    <div class="actions">${button('create','이야기 시작하기','primary',!concern.trim() ? 'disabled' : '')}</div>`;
+    ${config.consentRequired ? `<p class="hint">실명 대신 '팀장님', '친구'처럼 관계로 적어 주세요.</p>${consentBox(config.relay)}` : ''}
+    <div class="actions">${button('create','이야기 시작하기','primary',!concern.trim() || (config.consentRequired && !consentGiven()) ? 'disabled' : '')}</div>`;
   if (screen === 'summary') {
     const values = summaryValues();
     return `<div class="intro"><h2>이렇게 정리해 봤어요</h2><p class="hint">내 마음과 다른 부분은 직접 고칠 수 있어요.</p></div>
@@ -285,18 +379,20 @@ function render(){
   const oldLog = app.querySelector('.clarification-log');
   const oldScroll = oldLog?.scrollTop;
   const previousTurn = oldLog?.dataset.lastMessage;
-  const isClarification = screen === 'clarification';
-  const isFeedback = screen === 'feedback';
-  const isPractice = screen === 'practice';
+  // 위기 신호가 있으면 대화 단계 대신 도움 안내와 지원 대화를 먼저 보여 준다(AI 설계 3장).
+  const crisis = active && (steps.includes(screen) || screen === 'transcript') ? active.ai?.safety?.crisis : null;
+  const isClarification = screen === 'clarification' && !crisis;
+  const isFeedback = screen === 'feedback' && !crisis;
+  const isPractice = screen === 'practice' && !crisis;
   app.classList.toggle('clarification-shell', isClarification || isPractice);
   app.classList.toggle('feedback-shell', isFeedback);
   app.classList.toggle('practice-shell', isPractice);
-  app.classList.toggle('reflection-shell', screen === 'reflection');
+  app.classList.toggle('reflection-shell', screen === 'reflection' && !crisis);
   const hasTabs = account && ['home','me'].includes(screen);
   app.classList.toggle('has-main-tabs', Boolean(hasTabs));
   const showBack = !['home','login'].includes(screen) && (screen !== 'me' || trail.at(-1) !== 'home');
   const showMenu = account && ['summary','practice','reflection','feedback','transcript','report'].includes(screen);
-  const screenStyle = ({
+  const screenStyle = crisis ? 'crisis-screen' : ({
     home:'home-screen', login:'auth-screen', signup:'auth-screen',
     practice:'clarification-screen practice-screen', clarification:'clarification-screen', feedback:'feedback-screen', reflection:'reflection-screen',
   })[screen] || '';
@@ -305,7 +401,8 @@ function render(){
   const pending = active?.pendingOperation && steps.includes(screen)
     ? `<div class="panel"><p>이전 AI 요청의 처리 상태를 확인해 주세요. 자동으로 다시 실행하지 않아요.</p>${button('reload-session','기록 다시 열기','small')}${button('operation-reset','60초 이상 중단된 작업 해제','small')}</div>`
     : '';
-  const error = `<p id="error" class="error" role="alert">${escape(errorMessage)}</p>${active && errorMessage ? button('reload-session','최신 기록 다시 열기','small') : ''}`;
+  const error = `${errorCrisis ? crisisCard(errorCrisis) : ''}<p id="error" class="error" role="alert">${escape(errorMessage)}</p>${active && errorMessage ? button('reload-session','최신 기록 다시 열기','small') : ''}`;
+  const consentPanel = active && steps.includes(screen) ? sessionConsent(active) : '';
   const readOnly = active?.status === 'completed' && ['feedback','transcript'].includes(screen)
     ? '<p class="readonly">완료한 대화 · 저장된 기록을 보고 있어요.</p>' : '';
   app.innerHTML = `<header class="header">
@@ -316,10 +413,11 @@ function render(){
       ${menuOpen ? `<nav class="menu" id="menu" aria-label="더보기">${go('home','홈 화면 가기')}${go('me','마이페이지 설정')}</nav>` : ''}
     </header>
     <section class="screen ${screenStyle}" aria-busy="${busy}"${hasTabs ? ' aria-label="본문" tabindex="0"' : ''}>
-      ${isClarification ? clarificationContent(active, pending + error, saveStatus, modeBadge)
-        : isPractice ? practiceContent(active, drafts.practice || {}, pending + error, saveStatus, modeBadge)
-        : isFeedback ? feedbackContent(active, pending + readOnly + error, saveStatus, modeBadge)
-        : pending + readOnly + content() + error + modeBadge}
+      ${isClarification ? clarificationContent(active, consentPanel + pending + error, saveStatus, modeBadge)
+        : isPractice ? practiceContent(active, drafts.practice || {}, consentPanel + pending + error, saveStatus, modeBadge)
+        : isFeedback ? feedbackContent(active, consentPanel + pending + readOnly + error, saveStatus, modeBadge)
+        : crisis ? crisisContent(active) + error
+        : consentPanel + pending + readOnly + content() + error + modeBadge}
     </section>
     ${isClarification || isPractice || isFeedback ? '' : saveStatus}
     ${hasTabs ? mainTabs() : ''}`;
@@ -354,13 +452,25 @@ async function act(action,target){
     setActive(selected, true); reportEditor.open(selected); await navigate('report'); return;
   }
   if(action.startsWith('report-')) { await reportEditor.act(action,active); return; }
-  if(action==='create'){if(!concern.trim())return;creationKey||=key();setActive(await api('/sessions',{initialConcern:concern},'POST',creationKey),true);creationKey=null;drafts={};trail.push('home');screen='clarification';route();await command('clarification/questions');return;}
+  if(action==='create'){if(!concern.trim())return;if(config.consentRequired&&!consentGiven())throw new Error('시작하려면 두 가지 안내를 확인하고 동의해 주세요.');creationKey||=key();setActive(await api('/sessions',{initialConcern:concern,...(config.consentRequired?consentPayload():{})},'POST',creationKey),true);creationKey=null;consentDraft=freshConsent();drafts={};trail.push('home');screen='clarification';route();await command('clarification/questions');return;}
+  if(action==='consent-give'){await command('consent',consentPayload());consentDraft=freshConsent();return;}
+  if(action==='support'){const value=supportDraft;if(!value.trim())return;await command('support/messages',{content:value});supportDraft='';return;}
+  if(action==='support-resume'){await command('support/resume');return;}
   if(action==='save-draft'){await saveDraft(true);return;}
   if(action==='question'){await saveDraft(true);await command('clarification/questions');return;}
   if(action==='answer'){const value=drafts.clarification?.answer;if(!value?.trim())return;await saveDraft(true);await command('clarification/answers',{content:value,questionId:active.clarification.messages.at(-1).id});drafts.clarification={answer:''};await command('clarification/questions');return;}
-  if(action==='summarize'){await saveDraft(true);await command('summary/generations');drafts.summary=structuredClone(active.drafts.summary||{});trail.push(screen);screen='summary';route();return;}
+  if(action==='summarize'){await saveDraft(true);await command('summary/generations');if(active.currentStep!=='summary')return;drafts.summary=structuredClone(active.drafts.summary||{});trail.push(screen);screen='summary';route();return;}
   if(action==='candidate'){const candidate=active.summaryCandidate,preview=Object.entries(summaryLabels).map(([k,label])=>`${label}\n${candidate[k]}`).join('\n\n');if(window.confirm(preview+'\n\n이 제안을 편집 칸에 적용할까요? 저장한 요약은 저장 버튼을 누를 때 변경돼요.')){drafts.summary=Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,candidate[k]]));await saveDraft(true);}return;}
-  if(action==='summary-save'||action==='practice-start'){await saveDraft(true);const value=summaryValues();await command('summary',Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,value[k]||''])),'PUT');drafts.summary=structuredClone(active.drafts.summary);saveNote='확인한 요약을 저장했어요.';if(action==='practice-start'){await command('practice/start');trail.push('summary');screen='practice';route();}return;}
+  if(action==='summary-save'||action==='practice-start'){await saveDraft(true);const value=summaryValues();await command('summary',Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,value[k]||''])),'PUT');drafts.summary=structuredClone(active.drafts.summary);saveNote='확인한 요약을 저장했어요.';if(action==='practice-start'){restartPractice=false;practiceChoice=freshChoice();await command('practice/start');trail.push('summary');screen='practice';route();}return;}
+  if(action==='goals'){await command('practice/start');return;}
+  if(action==='pick-goal'){practiceChoice={...practiceChoice,goal:target.dataset.goal,partner:target.dataset.partner,custom:''};return;}
+  if(action==='pick-difficulty'){practiceChoice.difficulty=target.dataset.difficulty;return;}
+  if(action==='practice-setup'){const custom=practiceChoice.custom.trim(),goal=custom||practiceChoice.goal;if(!goal)throw new Error('연습 목표를 하나 골라 주세요.');
+    const partner=custom?(active.ai?.setup?.alternativeOnly?'trusted':'original'):practiceChoice.partner;
+    await command('practice/setup',{goal,difficulty:practiceChoice.difficulty,partner});restartPractice=false;practiceChoice=freshChoice();return;}
+  if(action==='practice-restart'){restartPractice=true;practiceChoice=freshChoice();return;}
+  if(action==='hint'){await saveDraft(true);await command('practice/hints');return;}
+  if(action==='hint-use'){const hint=active.ai?.practice?.hint;if(hint){drafts.practice={...(drafts.practice||{}),message:hint};saveNote='입력 변경 · 아직 저장 전';}return;}
   if(action==='message'){const value=drafts.practice?.message;if(!value?.trim())return;await saveDraft(true);try{await command('practice/messages',{content:value});drafts.practice={message:''};}catch(error){if(error.saved)drafts.practice={message:''};throw error;}return;}
   if(action==='reply'){await command('practice/replies');return;}
   if(action==='practice-finish'){await saveDraft(true);await command('practice/finish');trail.push(screen);screen='reflection';route();return;}
@@ -378,6 +488,7 @@ async function run(fn, action){
   const waitingForQuestion = screen === 'clarification' && ['answer', 'question'].includes(action);
   busy = true;
   errorMessage = '';
+  errorCrisis = null;
   app.querySelectorAll('button').forEach(node => node.disabled = true);
   const section = app.querySelector('section');
   section?.setAttribute('aria-busy', 'true');
@@ -385,7 +496,8 @@ async function run(fn, action){
     section.querySelector('#message').readOnly = true;
     const log = section.querySelector('.practice-log');
     if (action === 'message') log.insertAdjacentHTML('beforeend', renderMessages([{role:'user', content:drafts.practice.message}]));
-    log.insertAdjacentHTML('beforeend','<p class="hint practice-typing" role="status">다온이가 답장을 쓰고 있어요…</p>');
+    const role = active?.ai?.practice?.roleLabel;
+    log.insertAdjacentHTML('beforeend',`<p class="hint practice-typing" role="status">${role ? `${escape(role)} 역할의 ` : ''}다온이가 답장을 쓰고 있어요…</p>`);
     log.scrollTop = log.scrollHeight;
   } else if (waitingForQuestion) {
     const log = section.querySelector('.clarification-log');
@@ -399,6 +511,7 @@ async function run(fn, action){
     await fn();
   } catch (error) {
     errorMessage = error.message;
+    errorCrisis = error.crisis || null;
   } finally {
     busy = false;
     render();
@@ -495,13 +608,19 @@ app.addEventListener('click', event => {
   if (target.dataset.action) run(() => act(target.dataset.action, target), target.dataset.action);
 });
 app.addEventListener('input',event=>{
-  const node=event.target;if(screen==='report'){reportEditor.input(node);return;}if(node.id==='concern'){concern=node.value;creationKey=null;const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim();return;}
+  const node=event.target;if(screen==='report'){reportEditor.input(node);return;}if(node.id==='concern'){concern=node.value;creationKey=null;const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim()||(config.consentRequired&&!consentGiven());return;}
+  if(node.id==='consent-transfer'||node.id==='consent-sensitive'){consentDraft[node.id==='consent-transfer'?'transfer':'sensitive']=node.checked;creationKey=null;
+    const submit=app.querySelector('[data-action="create"]');if(submit)submit.disabled=!concern.trim()||!consentGiven();const give=app.querySelector('[data-action="consent-give"]');if(give)give.disabled=!consentGiven();return;}
+  if(node.id==='redact-terms'){consentDraft.redact=node.value;creationKey=null;return;}
+  if(node.id==='support'){supportDraft=node.value;const send=app.querySelector('[data-action="support"]');if(send)send.disabled=!node.value.trim();return;}
+  if(node.id==='goal-custom'){practiceChoice.custom=node.value;app.querySelectorAll('.goal-option').forEach(option=>option.setAttribute('aria-pressed',String(!node.value.trim()&&practiceChoice.goal===option.dataset.goal&&practiceChoice.partner===option.dataset.partner)));
+    const start=app.querySelector('[data-action="practice-setup"]');if(start)start.disabled=!practiceGoal();return;}
   if(!active||!steps.includes(screen))return;const field=node.dataset.summary||({answer:'answer',message:'message',thought:'thought'}[node.id]);if(!field)return;
   if(!drafts[screen])drafts[screen]=screen==='summary'?Object.fromEntries(Object.keys(summaryLabels).map(k=>[k,summaryValues()[k]||''])):{};drafts[screen][field]=node.value;
   const send=app.querySelector(`[data-action="${node.id==='answer'?'answer':'message'}"]`);if(send&&['answer','message'].includes(node.id))send.disabled=!node.value.trim();
   saveNote='입력 변경 · 아직 저장 전';updateSaveStatus();clearTimeout(saveTimer);if(!autoSavePaused)saveTimer=setTimeout(()=>saveDraft().catch(error=>{errorMessage=error.message;const alert=document.getElementById('error');if(alert)alert.textContent=errorMessage;}),800);
 });
-app.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&['answer','message'].includes(event.target.id)){event.preventDefault();run(()=>act(event.target.id),event.target.id);}});
+app.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&['answer','message','support'].includes(event.target.id)){event.preventDefault();run(()=>act(event.target.id),event.target.id);}});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuOpen){menuOpen=false;render();}});
 document.addEventListener('click',event=>{if(menuOpen&&!event.target.closest('#menu')&&!event.target.closest('[data-action="menu"]')){menuOpen=false;render();}});
 window.addEventListener('beforeunload',event=>{if(active&&steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{})){event.preventDefault();event.returnValue='';}});

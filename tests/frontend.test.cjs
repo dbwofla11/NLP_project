@@ -41,6 +41,12 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('AI와 대화 연습하기');await title('대화 연습');await click('연습 마치기');await title('대화 돌아보기');
   assert.match(await page.locator('.reflection-recap').innerText(),/아직 보낸 메시지/);await click('피드백 보기');assert.match(await page.locator('#error').innerText(),/대화 기록이 없어/);
   await click('뒤로 가기');await title('대화 연습');
+  // The AI suggests goals for the confirmed summary; pick one before the partner role opens the practice.
+  assert.equal(await page.getByRole('button',{name:'이 목표로 연습 시작하기',exact:true}).isDisabled(),true);
+  await page.locator('.goal-option').first().click();await idle(page);
+  await click('이 목표로 연습 시작하기');
+  assert.match(await page.locator('.practice-meta').innerText(),/친구 역할/);
+  assert.equal(await page.locator('.practice-log .message-row').count(),1);
   // Lose a response after the server saved it, then explicitly submit again.
   let dropped=false;
   await page.route('**/practice/messages',async route=>{if(!dropped){dropped=true;await route.fetch();await route.abort('failed');}else await route.continue();});
@@ -56,7 +62,11 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   const replyGate = new Promise(resolve => { releaseReply = resolve; });
   await page.route('**/practice/messages', async route => {
     await replyGate;
-    await route.continue();
+    // A model reply that contains markup must still render as text.
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.practice.messages.at(-1).content += ' <img src=x onerror=alert(1)>';
+    await route.fulfill({response,json:payload});
   });
   await page.locator('#message').fill('<img src=x onerror=alert(1)>');
   try {
@@ -70,10 +80,10 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await idle(page);
   await page.unroute('**/practice/messages');
   await page.locator('.practice-log .message-avatar .coach-sprite.is-speaking').waitFor();
-  assert.equal(await page.locator('.practice-log .message-row').count(), 4);
+  assert.equal(await page.locator('.practice-log .message-row').count(), 5);
   assert.equal(await page.locator('.practice-log .bubble img').count(), 0);
   assert.match(await page.locator('.practice-log .assistant .bubble').last().innerText(), /img src=x/);
-  assert.equal(await page.locator('.practice-log .assistant .message-label').last().innerText(), '다온이');
+  assert.equal(await page.locator('.practice-log .assistant .message-label').last().innerText(), '친구 (다온)');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 410);
   await click('연습 마치기');await page.locator('#thought').fill('다른 사정이 있었을 수도 있겠네요.');await click('대화 전체 돌아보기');await title('대화 전체 기록');
   assert.match(await page.locator('.transcript').innerText(),/내 마음을 이해/);await click('돌아보기로');assert.equal(await page.locator('#thought').inputValue(),'다른 사정이 있었을 수도 있겠네요.');await snapshot('06-reflection');
@@ -194,5 +204,5 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await page.reload(); await title('나의 대화');
   assert.equal(await page.locator('.session-card').count(),0);
   assert.equal((await sessions()).length,0);
-  console.log('PASS: full six-step browser flow, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
+  console.log('PASS: full six-step browser flow on the AI pipeline (demo model), goal setup, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
 }).catch(error=>{console.error(error);process.exitCode=1;});
