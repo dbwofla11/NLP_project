@@ -14,6 +14,7 @@ _SUMMARY_REQUEST = re.compile(r'정리.{0,6}(줘|주세요|해\s*줄래|할래|�
 _UNKNOWN = re.compile(r'모르겠|잘 몰라|모름|기억이 안')
 _SKIP = re.compile(r'말하고 싶지 않|건너뛸|넘어갈게|패스|대답하기 싫')
 _THOUGHT = re.compile(r'것 같아|같아요|생각이 들|생각했')
+_META = re.compile(r'(뭘|뭐를|무엇을|어떤\s*걸)\s*(정리|말하|하라|해야)|무슨\s*(뜻|말|소리)|이해가\s*안\s*(가|돼)')
 _SENTENCE = re.compile(r'[^.?!\n]+[.?!]*')
 
 
@@ -35,6 +36,9 @@ class DemoModel:
 
     def _extract(self, data):
         answer = data['answer']['text']
+        if _META.search(answer) and len(answer.strip()) <= 40:  # 다온의 말을 되묻기만 한 답
+            return {'updates': [], 'answer_style': 'unclear', 'wants_summary': False, 'wants_pause': False,
+                    'asks_meaning': True}
         target = data.get('asked_slot') or 'event'
         known = data.get('known_slots', {})
         rest, unknown, thought, wants_summary = [], [], [], False
@@ -83,14 +87,18 @@ class DemoModel:
         if feeling and 'emotion' not in known:
             fill('emotion', [feeling])
         return {'updates': updates, 'answer_style': 'short' if len(answer.strip()) < 6 else 'concrete',
-                'wants_summary': wants_summary, 'wants_pause': False}
+                'wants_summary': wants_summary, 'wants_pause': False, 'asks_meaning': False}
 
     def _interview(self, data):
         action = data['action']
-        if action == 'offer_summary':
-            return {'message': texts.INTERVIEW['offer_summary']}
-        if action == 'acknowledge':
-            return {'message': texts.INTERVIEW['acknowledge']}
+        if action == 'explain':
+            if data.get('previous_action') in ('offer_summary', 'to_summary'):
+                return {'message': texts.INTERVIEW['explain_offer']}
+            if data.get('target'):
+                return {'message': texts.INTERVIEW['explain_question'] + texts.SLOT[data['target']['slot']]['question']}
+            return {'message': texts.INTERVIEW['more']}
+        if action in ('offer_summary', 'acknowledge', 'more'):
+            return {'message': texts.INTERVIEW[action]}
         slot = texts.SLOT[data['target']['slot']]
         question = texts.INTERVIEW['emotion_words'] if data.get('emotion_word_offer') else slot['fallback']
         if data.get('revisit'):
@@ -142,6 +150,7 @@ class DemoModel:
             'scene': '잠깐 이야기할 시간이 생긴 자리',
             'first_line': '무슨 일 있어요? 천천히 이야기해도 괜찮아요.' if alternative else '무슨 일이에요? 잠깐은 괜찮아요.',
             'first_action': '',
+            'concerns': texts.DEFAULT_CONCERNS[:data.get('concern_count', 2)],
         }
 
     def _judge(self, data):
@@ -172,13 +181,19 @@ class DemoModel:
         delivered = data.get('request_delivered_before', False) or 'specific_request' in tags
         if delivered and emotion == 'accepting':
             progress = 3
-        return {'emotion': emotion, 'progress': progress, 'request_delivered': delivered, 'tags': tags}
+        # 상대 사정을 묻거나 구체적으로 부탁하면 남은 걸리는 점 하나를 푼 것으로 본다
+        open_concerns = data.get('open_concerns', [])
+        addressed = [open_concerns[0]['id']] if open_concerns and {'asked_partner_view', 'specific_request'} & set(tags) else []
+        return {'emotion': emotion, 'progress': progress, 'request_delivered': delivered, 'tags': tags,
+                'addressed_concerns': addressed}
 
     def _partner(self, data):
         if data['closing']:
             line = texts.PARTNER_FALLBACK['closing_goal' if data['accept_allowed'] else 'closing_limit']
         elif 'asked_partner_view' in data.get('judge_tags', []):
             line = '사실 요즘 일이 많아서 여유가 없었어요. 그런 마음이었는지는 몰랐네요.'
+        elif data.get('open_concern') and not data['accept_allowed']:
+            line = data['open_concern']  # 아직 풀리지 않은 걸리는 점을 꺼낸다
         else:
             line = texts.PARTNER_FALLBACK[data['emotion']]
         return {'line': line, 'action': '(잠시 생각하며)' if data['emotion'] == 'defensive' else ''}
