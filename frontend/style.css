@@ -20,3 +20,70 @@
 @media(max-width:360px){.menu-overview{padding:16px 18px}.menu-card{gap:7px}.menu-copy strong{font-size:11px}.menu-copy small{font-size:9px}.menu-number{width:26px;height:26px}}
 .demo-notice{padding:10px 25px;background:#fff3df;color:#81500e;font-size:11px;font-weight:700;border-bottom:1px solid #f8e1bf}.storage-notice{font-size:11px;line-height:1.6;color:#777;margin:14px 0 0}
 .delete-mission{margin-top:9px;padding:3px 0;border:0;background:transparent;color:#915b19;font-size:11px;text-decoration:underline}.delete-mission:hover{color:#b94718}
+
+/* Daon AI flow: consent, interview, summary cards, goals, practice state, feedback quotes, note and crisis screen. */
+input[type=text]{display:block;width:100%;border:1px solid #e9e8e8;border-radius:9px;background:#fbfbfb;color:var(--ink);padding:11px 14px;font:inherit}
+input[type=text]:focus{outline:none;border-color:#ffbb58;box-shadow:0 0 0 3px #fff3df}
+.redact-group{margin-top:16px}.redact-group .field-help{margin:6px 0 0}
+.consent-box{margin:-6px 0 22px;padding:15px 16px;border:1px solid #f3dcb5;border-radius:10px;background:#fffaf2}
+.consent-box>strong{display:block;font-size:12px;margin-bottom:8px;color:#6d4a14}.consent-box .field-help{margin:8px 0 0}
+.check-row{display:flex;gap:9px;align-items:flex-start;font-size:11px;line-height:1.6;color:#5b5550;margin:6px 0;cursor:pointer}
+.check-row input{margin-top:3px;accent-color:var(--orange)}.check-row b{color:var(--orange);font-size:10px}
+.interview-messages{height:280px}.support-messages{height:190px}
+.message-row.daon .message-bubble,.message-row.partner .message-bubble{background:#f6f6f6}
+.message-row.check .message-bubble{background:#fff4ef;border:1px solid #f4cdbd;color:#7c3d22}
+.message-action{color:#9a8f84;font-style:italic}
+.interview-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}.interview-actions .secondary-button{width:auto;padding:0 16px}
+.summary-cards{display:grid;gap:10px;margin:14px 0 18px}
+.summary-card{border:1px solid var(--line);border-radius:10px;padding:14px 15px;background:#fff}
+.summary-card.ok,.summary-card.edited-ok{border-color:#cfe0b3;background:#fbfdf6}.summary-card.rejected{border-color:#f2c9bd;background:#fff8f5}
+.summary-title{display:block;font-size:12px;margin-bottom:6px}.summary-label{display:block;color:#b98a45;font-size:10px;font-weight:800;margin-top:6px}
+.summary-line{margin:3px 0;font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word}.muted{color:#a5a5a8}
+.summary-edit{margin-top:4px;font-size:13px}.summary-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{border:1px solid #ece7df;border-radius:30px;background:#fff;color:#6f6a63;padding:6px 12px;font-size:11px;font-weight:700}
+.chip[aria-pressed=true]{background:var(--orange);border-color:var(--orange);color:#fff}
+.summary-confirmed{display:inline-block;margin-top:8px;color:#748d40;font-size:10px;font-weight:800}
+.care-notice{margin:16px 0;padding:13px 15px;border-radius:10px;background:#f2f7ff;border:1px solid #d6e3f8;color:#3c5274;font-size:12px;line-height:1.7}
+.goal-options{display:grid;gap:8px;margin:12px 0 18px}
+.goal-option{text-align:left;border:1px solid #efeeee;background:#fff;border-radius:9px;padding:13px 14px;font-size:12px;font-weight:700;color:var(--ink)}
+.goal-option[aria-pressed=true]{background:var(--light-orange);border-color:#ffd697;color:#795012}
+.difficulty{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 4px;font-size:12px;font-weight:800}
+.chips{display:flex;gap:6px}.difficulty .chips button{border:0;border-radius:30px;background:#f5f5f5;color:#8f8f92;padding:8px 13px;font-size:11px;font-weight:700}
+.difficulty .chips button[aria-pressed=true]{background:var(--orange);color:#fff}
+.goal-panel>.text-button{display:block;margin:12px auto 0}
+.practice-role{margin:-8px 0 20px;padding:13px 15px;border-radius:10px;background:#fff5e5;border:1px solid #ffe0ad}
+.practice-role strong{font-size:12px;color:#81500e}.practice-role p{margin:4px 0;font-size:11px;color:#6f604c}.practice-role small{font-size:10px;color:#9b8a72}
+.emotion-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0 14px}
+.emotion-steps i{font-style:normal;text-align:center;font-size:10px;font-weight:700;color:#aaa;background:#f5f4f2;border-radius:6px;padding:5px 0}
+.emotion-steps i.on{background:var(--orange);color:#fff}
+.conversation-meta .meta-row{display:flex;justify-content:space-between;font-size:11px}
+.hint-row{display:flex;justify-content:flex-end;padding-bottom:6px}.hint-row .text-button{padding:4px 0}
+.hint-box{margin:0 0 12px;padding:12px 14px;border-radius:10px;background:var(--light-orange)}
+.hint-box span{display:block;color:#e59426;font-size:10px;font-weight:800}.hint-box p{margin:5px 0 8px;font-size:13px;font-weight:700}
+.hint-box button{border:0;background:#fff;border-radius:30px;padding:6px 12px;font-size:11px;font-weight:700;color:#ac6500}
+.practice-ended{margin:16px 0 0;padding:12px 14px;border-radius:10px;background:#f7f7f8;font-size:12px;color:#555}
+.feedback-block p span,.feedback-block .quote-item span{display:inline;color:inherit;font-size:inherit;font-weight:inherit}
+.goal-badge{display:inline-block;padding:2px 9px;border-radius:30px;background:#f0efed;color:#68635d;font-size:11px}
+.goal-badge.achieved{background:#e9f3d8;color:#55702a}.feedback-meta{display:block;color:#aaa;font-size:10px;margin-top:6px}
+.quote-list{display:grid;gap:10px;margin-top:9px}.quote-item{padding:11px 13px;border-radius:9px;background:#fafafa}
+.quote-head{display:flex;align-items:center;gap:7px}.turn-badge{font-size:10px;color:#fff;background:#b9b3ab;border-radius:5px;padding:1px 6px}
+.feedback-block .quote-head .criterion{color:#e59426;font-size:10px;font-weight:800}
+.quote-text{margin:6px 0 2px!important;font-weight:700}.quote-comment{margin:2px 0 0!important;color:#666}
+.quote-alt{margin:6px 0 0!important;padding-top:6px;border-top:1px dashed #e8e2d8;color:#795012}
+.prep-note .result-heading{margin-bottom:6px}.note-draft{margin:14px 0 8px;font-size:12px}
+.note-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.crisis-panel{padding:22px 25px 26px;background:#fff9f8;border-bottom:1px solid #f4dcd6}
+.crisis-help{padding:16px;border-radius:12px;background:#fff;border:1px solid #f1d3cb}
+.crisis-help strong{display:block;font-size:15px;color:#8a3a26}.crisis-help>p{font-size:13px;line-height:1.7;margin:8px 0 12px}
+.crisis-panel.urgent .crisis-help{position:sticky;top:0;z-index:3;border:2px solid #d9573a;box-shadow:0 6px 18px rgba(170,60,30,.15)}
+.crisis-contacts{display:grid;gap:8px}
+.crisis-call{display:block;padding:11px 13px;border-radius:9px;background:#d9573a;color:#fff}
+.crisis-call strong{display:block;color:#fff;font-size:13px}.crisis-call small{display:block;font-size:10px;opacity:.9;margin-top:2px}
+.region-switch{display:flex;gap:6px;margin-top:12px}
+.region-switch button{border:1px solid #efd5ce;background:#fff;border-radius:30px;padding:6px 11px;font-size:11px;color:#8a3a26}
+.region-switch button[aria-pressed=true]{background:#8a3a26;color:#fff;border-color:#8a3a26}
+.crisis-region-note{font-size:12px;line-height:1.7;margin:10px 0 0;color:#6b3a2d}
+.support-chat{margin-top:16px}.support-chat .field-help{margin:0 0 4px}
+#crisis-resume{margin-top:14px}
+@media(max-width:760px){.crisis-panel{padding:18px 20px 22px}}
+.interview .conversation-meta{margin:14px 0 0}.result-heading+.field-help{margin-top:6px}

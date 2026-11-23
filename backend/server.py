@@ -1,9 +1,11 @@
-﻿"""Daon demo API: FastAPI, local SQLite or user-scoped Supabase storage."""
+﻿"""Daon API: FastAPI, the AI conversation flow, and local SQLite or user-scoped Supabase storage."""
 import base64
 import binascii
 import json
+import logging
 import os
 import sqlite3
+import sys
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,8 +20,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:  # allow `python backend/server.py`
+    sys.path.insert(0, str(ROOT))
+
+from backend.ai import config as ai_config  # noqa: E402
+from backend.ai.routes import router as ai_router  # noqa: E402
+
+ai_config.load_dotenv()
+_ai_log = logging.getLogger('daon.ai')  # 호출 메타데이터(프롬프트 버전, 모델, 지연 시간) 운영 로그
+if not _ai_log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter('%(levelname)s %(name)s %(message)s'))
+    _ai_log.addHandler(_handler)
+    _ai_log.setLevel(logging.INFO)
+    _ai_log.propagate = False
 DB = os.environ.get('DAON_DB', str(ROOT / 'backend' / 'together.db'))
-app = FastAPI(title='Daon demo API', docs_url=None, redoc_url=None)
+app = FastAPI(title='Daon API', docs_url=None, redoc_url=None)
 
 
 def clean(value: str) -> str:
@@ -27,28 +43,6 @@ def clean(value: str) -> str:
     if not value:
         raise ValueError('empty field')
     return value
-
-
-class PrepareRequest(BaseModel):
-    situation: str = Field(min_length=1, max_length=500)
-    _clean_situation = field_validator('situation')(clean)
-
-
-class Message(BaseModel):
-    role: str
-    content: str = Field(min_length=1, max_length=1000)
-    _clean_content = field_validator('content')(clean)
-
-    @field_validator('role')
-    @classmethod
-    def validate_role(cls, value):
-        if value not in ('user', 'assistant'):
-            raise ValueError('invalid role')
-        return value
-
-
-class ConversationRequest(PrepareRequest):
-    messages: list[Message] = Field(max_length=30)
 
 
 class MissionRequest(BaseModel):
@@ -133,32 +127,13 @@ def get_config():
 
 @app.get('/api/health')
 def health():
-    return {'status': 'ok', 'mode': 'demo'}
+    # mode: 'ai'면 OpenAI 모델, 'demo'면 키가 없어 규칙 기반 예시 모델로 동작한다.
+    # relay: Codyssey처럼 OpenAI로 중계하는 게이트웨이를 쓰면 그 주소(동의 안내에 표시).
+    mode = ai_config.ai_mode()
+    return {'status': 'ok', 'mode': mode, 'relay': ai_config.relay_host() if mode == 'ai' else ''}
 
 
-@app.post('/api/prepare')
-def prepare(data: PrepareRequest):
-    return {'opening': '이야기하고 싶은 게 있는데, 잠깐 괜찮아?',
-            'topic': f'“{data.situation}” 상황에서 내 기분과 바라는 점을 차분히 말해 보세요.',
-            'followup': '내 이야기를 듣고 어떻게 느꼈어?', 'mode': 'demo'}
-
-
-@app.post('/api/practice')
-def practice(data: ConversationRequest):
-    last = next((m.content for m in reversed(data.messages) if m.role == 'user'), '')
-    if not last:
-        raise HTTPException(400, '먼저 연습할 말을 입력해 주세요.')
-    excerpt = last[:200] + ('…' if len(last) > 200 else '')
-    return {'reply': f'“{excerpt}”라고 말해줬구나. 네 이야기를 더 듣고 싶어.', 'mode': 'demo'}
-
-
-@app.post('/api/feedback')
-def feedback(data: ConversationRequest):
-    if not any(m.role == 'user' for m in data.messages):
-        raise HTTPException(400, '먼저 대화를 연습해 주세요.')
-    return {'strength': '자신의 생각을 전하며 대화를 시작했어요.',
-            'suggestion': '상대의 답을 확인하고 내가 바라는 점을 구체적으로 말해 보세요.',
-            'retry': '나는 조금 속상했어. 다음에는 미리 이야기해 주면 좋겠어.', 'mode': 'demo'}
+app.include_router(ai_router)
 
 
 @app.get('/api/missions')
