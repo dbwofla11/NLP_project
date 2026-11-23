@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
 async function withBrowser(test){
   const qa=path.join(root,'.qa');fs.mkdirSync(qa,{recursive:true});
   const temp=fs.mkdtempSync(path.join(qa,'browser-'));
-  const child=spawn(process.env.PYTHON||'python',['-m','uvicorn','backend.server:app','--host','127.0.0.1','--port','0'],{cwd:root,windowsHide:true,env:{...process.env,DAON_DB:path.join(temp,'test.db'),DAON_DATABASE_URL:'',SUPABASE_URL:'',SUPABASE_PUBLISHABLE_KEY:'',DAON_STORAGE:'',VERCEL:'',DAON_AI_URL:'',DAON_AI_TOKEN:''},stdio:['ignore','pipe','pipe']});
+  const child=spawn(process.env.PYTHON||'python',['-m','uvicorn','backend.server:app','--host','127.0.0.1','--port','0'],{cwd:root,windowsHide:true,env:{...process.env,DAON_DB:path.join(temp,'test.db'),DAON_DATABASE_URL:'',SUPABASE_URL:'',SUPABASE_PUBLISHABLE_KEY:'',DAON_STORAGE:'',VERCEL:'',OPENAI_API_KEY:''},stdio:['ignore','pipe','pipe']});
   let browser;
   try{
     const base=await new Promise((resolve,reject)=>{

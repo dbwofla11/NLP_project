@@ -1,0 +1,71 @@
+/* AI 연결 화면: 시작 전 동의, 위기 안내와 지원 대화, 연습 준비, 연습 상태와 힌트 */
+.consent-box {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #f3dcb8;
+  border-radius: 16px;
+  background: #fff8ee;
+}
+.consent-box legend { padding: 0 4px; font-weight: 700; }
+.check-row { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.check-row input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--orange); }
+.check-row b { color: #8a4f0d; font-size: 12px; }
+.consent-box .field small { font-weight: 500; }
+.consent-panel { display: grid; gap: 10px; }
+.consent-panel .consent-box { padding: 0; border: 0; background: transparent; }
+
+.crisis-panel { display: grid; gap: 10px; padding: 16px; border: 1px solid #f1c3b8; border-radius: 16px; background: #fff3f0; }
+.crisis-panel.urgent { border-color: #e39a8a; background: #ffe9e4; }
+.screen .crisis-panel h2 { font-size: 19px; }
+.crisis-contacts { display: grid; gap: 8px; }
+.crisis-call {
+  display: grid;
+  gap: 2px;
+  padding: 11px 13px;
+  border: 1px solid #efc7bd;
+  border-radius: 13px;
+  background: var(--paper);
+  color: #7a2e21;
+  text-decoration: none;
+}
+.crisis-call small { color: var(--muted); }
+.crisis-call:focus-visible { outline: 2px solid #697fc3; outline-offset: 2px; }
+.support-chat { display: grid; gap: 10px; }
+.support-chat .composer { align-items: center; }
+.support-chat .composer button { padding-inline: 14px; font-size: 15px; }
+.care-notice { padding: 10px 12px; border: 1px solid #dfe7fb; border-radius: 12px; background: #f3f6fe; color: #354f83; font-size: 13px; line-height: 1.6; }
+
+.setup-card { display: grid; gap: 12px; padding: 15px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.screen .setup-card h2 { font-size: 19px; }
+.goal-options { display: grid; gap: 8px; }
+.goal-option { font-weight: 500; text-align: left; }
+.goal-option[aria-pressed="true"], .chip[aria-pressed="true"] { border-color: var(--orange); background: #fff1de; color: #5f3a0c; font-weight: 700; }
+.difficulty { display: grid; gap: 7px; font-weight: 700; }
+.chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.chip { min-height: 44px; padding: 6px; }
+
+.practice-meta { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px; }
+.practice-meta span { padding: 4px 8px; border-radius: 8px; background: #f0f4fd; }
+.practice-meta .role-badge { background: #fff1db; color: #75480d; }
+.practice-situation p + p { color: var(--muted); }
+.practice-ended p { font-size: 13px; }
+.practice-tools { display: flex; justify-content: flex-end; }
+.practice-tools button { min-height: 36px; padding-block: 4px; }
+.hint-box {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #f3dcb8;
+  border-radius: 12px;
+  background: #fff8ee;
+  font-size: 14px;
+}
+.hint-box span { color: #8a4f0d; font-size: 12px; font-weight: 700; }
+.hint-box p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.message-action { color: var(--muted); font-size: 13px; font-style: italic; }
+.offer-actions { display: grid; justify-items: start; gap: 6px; margin-left: 46px; }

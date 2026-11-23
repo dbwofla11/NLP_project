@@ -61,6 +61,7 @@ SCHEMAS = {
         answer_style=_str(enum=['concrete', 'broad', 'interpretation', 'short', 'unclear']),
         wants_summary={'type': 'boolean'},
         wants_pause={'type': 'boolean'},
+        asks_meaning={'type': 'boolean'},
     ),
     'interview': _obj(message=_str(300)),
     'summary': _obj(
@@ -79,12 +80,14 @@ SCHEMAS = {
     'persona': _obj(
         role_label=_str(30), relationship=_str(100), speech_style=_str(120), practice_backstory=_str(200),
         opening_condition=_str(200), scene=_str(160), first_line=_str(240), first_action=_str(60),
+        concerns=_arr(_str(200), max_items=3),
     ),
     'judge': _obj(
         emotion=_str(enum=EMOTION_VALUES),
         progress={'type': 'integer', 'enum': [0, 1, 2, 3]},
         request_delivered={'type': 'boolean'},
         tags=_arr(_str(enum=TAGS), max_items=8),
+        addressed_concerns=_arr(_str(10), max_items=3),
     ),
     'partner': _obj(line=_str(400), action=_str(60)),
     'hint': _obj(hint=_str(160)),

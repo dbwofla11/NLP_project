@@ -16,6 +16,9 @@ MAX_INTERVIEW = 12
 MIN_ANSWERS_FOR_SUMMARY = 3
 MAX_PRACTICE = 20
 CONTEXT_TURNS = 12
+# 연습의 호흡(2026-11-24 조정). 상대는 걸리는 점을 모두 풀고 최소 턴을 채운 뒤에만 요청을 받아들인다.
+CONCERN_COUNT = {'easy': 1, 'normal': 2, 'hard': 3}
+MIN_PRACTICE_TURNS = {'easy': 2, 'normal': 4, 'hard': 6}
 
 CARD_SLOTS = {'what_happened': ['event'], 'how_i_felt': ['emotion', 'thought', 'action'], 'wants': ['want']}
 NOTE_SECTIONS = [('talk_about', '상담에서 이야기하고 싶은 점'), ('what_happened', '무슨 일이 있었나'),
@@ -29,6 +32,10 @@ _INSTRUCTION = re.compile(
 _SCORE = re.compile(r'\d+\s*점(수|이|을|으로|짜리|\s|$|[.,!?])|점수')
 _PREDICTION = re.compile(r'실제(로)?\s*(상대|그분|팀장님?)?\s*(도|에서도)?\s*(같은|똑같은|이렇게)\s*반응')
 _PROMISE = re.compile(r'비밀(은|을|이)?\s*(꼭\s*)?(지켜|보장)|신고(하지|는)\s*않')
+# 받아들일 조건이 되기 전에 요청을 확정하는 상대 대사("알겠습니다. 그럼 그걸로 하죠")
+_SETTLED = re.compile(r'(그렇게|그걸로|그것으로|그대로)\s*(하죠|해요|할게요|합시다|하겠습니다|진행)'
+                      r'|(으로|로)\s*(하죠|보죠|합시다|진행하죠|정하죠|정할게요)|(알겠어요|알겠습니다)[.,!]?\s*그럼')
+_GOAL_VERB = re.compile(r'\s*(말하기|말씀드리기|부탁하기|부탁드리기|전하기|요청하기|여쭤보기|물어보기|묻기|꺼내기|하기)$')
 
 
 class FlowError(Exception):
@@ -66,6 +73,19 @@ def _bigrams(text):
 
 def _sentences(text):
     return len([part for part in re.split(r'[.?!…]+', text) if part.strip()])
+
+
+def _overlap(part, whole):
+    """Share of part's character bigrams that also appear in whole (0 when part has none)."""
+    grams = _bigrams(part)
+    return len(grams & _bigrams(whole)) / len(grams) if grams else 0.0
+
+
+def _goal_core(goal, label):
+    """What the user wants to say, without the partner's name and the closing verb ('…말하기')."""
+    core = goal.replace(label, ' ') if label else goal
+    core = re.sub(r'(에게|께|한테)\s', ' ', core)
+    return _GOAL_VERB.sub('', _norm(core))
 
 
 def _paren(action):
@@ -228,9 +248,9 @@ def _handled(interview, key):
     return slot['status'] == 'unknown' or asked >= 2
 
 
-def _interview_view(interview, message, next_step):
+def _interview_view(interview, message, next_step, action=None):
     return {'message': message, 'turn_count': interview['exchanges'], 'max_turns': interview['limit'],
-            'can_summarize': interview['can_summarize'], 'next': next_step}
+            'can_summarize': interview['can_summarize'], 'next': next_step, 'action': action}
 
 
 def interview_step(state, action, message=''):
@@ -254,12 +274,27 @@ def interview_step(state, action, message=''):
     if text is None:
         return {'safety': view}
     turn_id = f'u{len(_answers(interview)) + 1}'
-    interview['log'].append({'speaker': 'user', 'id': turn_id, 'text': text})
+    entry = {'speaker': 'user', 'id': turn_id, 'text': text}
+    interview['log'].append(entry)
     interview['exchanges'] += 1
     extracted = _extract(state, turn_id, text)
+    if extracted['asks_meaning'] and not extracted['updates']:
+        # 다온의 말이 무슨 뜻인지 되물었다. 상황 답변으로 세지 않고, 같은 말을 되풀이하지 않고 쉽게 풀어 준다.
+        del entry['id']
+        entry['kind'] = 'meta'
+        interview['exchanges'] -= 1
+        message = _interviewer(state, 'explain', interview['target'], 'unclear', text)
+        return {'interview': {**_interview_view(interview, message, 'continue', 'explain'), 'meta': True,
+                              'explains': interview.get('last_action', '')}, 'safety': view}
     _apply_updates(interview, extracted['updates'], turn_id)
     result = _advance(state, extracted['answer_style'], extracted['wants_summary'], extracted['wants_pause'], text)
     return {**result, 'safety': view}
+
+
+def next_question(state):
+    """Ask without a new answer, e.g. when the v1 screen requests a question after the crisis screen closed."""
+    _require_no_pending(state)
+    return {**_advance(state, 'unclear', False, False), 'safety': safety_view(state)}
 
 
 def _extract(state, turn_id, text):
@@ -277,16 +312,20 @@ def _extract(state, turn_id, text):
     def validate(output, final):
         kept, rejected = [], 0
         for update in output['updates']:
-            if update['status'] == 'filled' and (not update['value'] or not update['evidence']
-                                                 or _norm(_unquote(update['evidence'])) not in _norm(masked)):
+            evidence = _norm(_unquote(update['evidence']))
+            grounded = bool(evidence) and evidence in _norm(masked)
+            if update['status'] == 'filled' and (not update['value'] or not grounded):
                 rejected += 1  # 원문에 없는 근거로 채운 항목은 반영하지 않는다
                 continue
+            if update['status'] != 'filled' and update['slot'] != data['asked_slot'] and not grounded:
+                continue  # 묻지도 않았고 사용자가 모른다고 하지도 않은 항목은 닫지 않는다(나중에 그 항목을 묻는다)
             kept.append(update)
         if rejected and not final:
             raise OutputInvalid(f'{rejected} updates without matching evidence')
         return {**output, 'updates': kept}
     return llm.run('extract', data, validate=validate,
-                   fallback=lambda: {'updates': [], 'answer_style': 'unclear', 'wants_summary': False, 'wants_pause': False})
+                   fallback=lambda: {'updates': [], 'answer_style': 'unclear', 'wants_summary': False, 'wants_pause': False,
+                                     'asks_meaning': False})
 
 
 def _apply_updates(interview, updates, turn_id):
@@ -304,37 +343,44 @@ def _apply_updates(interview, updates, turn_id):
 def _advance(state, style, wants_summary, wants_pause, last_answer=''):
     interview = state['interview']
     answers = len(_answers(interview))
+    # 화면이 정리 버튼을 여는 답변 수(min_answers)가 정해져 있으면, 그 전에는 정리를 제안하지 않고 더 듣는다.
+    ready = answers >= interview['min_answers'] if 'min_answers' in interview else True
     interview['styles'] = (interview['styles'] + [style])[-3:]
     tired = wants_pause or interview['styles'][-2:] == ['short', 'short']
     required_done = all(_handled(interview, key) for key in texts.REQUIRED_SLOTS)
     if answers and ((required_done and answers >= MIN_ANSWERS_FOR_SUMMARY) or tired):
         interview['can_summarize'] = True
-    if answers and (wants_summary or interview['exchanges'] >= interview['limit']):
+    if answers and (interview['exchanges'] >= interview['limit'] or (wants_summary and ready)):
         interview['target'] = None
         interview['can_summarize'] = True
+        interview['last_action'] = 'to_summary'
         message = texts.INTERVIEW['to_summary']
         interview['log'].append({'speaker': 'daon', 'text': message})
-        return {'interview': _interview_view(interview, message, 'summary')}
+        return {'interview': _interview_view(interview, message, 'summary', 'to_summary')}
     target = None
-    if tired:
-        action = 'offer_summary' if answers else 'acknowledge'
+    if tired or wants_summary:
+        action = ('offer_summary' if ready else 'more') if answers else 'acknowledge'
     else:
         target = next((key for key in texts.SLOT_KEYS if not _handled(interview, key)), None)
-        action = 'ask' if target else 'offer_summary'
+        action = 'ask' if target else ('offer_summary' if ready else 'more')
     if action == 'offer_summary' and answers:
         interview['can_summarize'] = True
     message = _interviewer(state, action, target, style, last_answer)
-    return {'interview': _interview_view(interview, message, 'continue')}
+    return {'interview': _interview_view(interview, message, 'continue', action)}
 
 
 def _interviewer(state, action, target, style, last_answer, revisit=False):
     interview = state['interview']
-    word_offer = target == 'emotion' and interview['asked'].get('emotion', 0) >= 2
+    word_offer = action == 'ask' and target == 'emotion' and interview['asked'].get('emotion', 0) >= 2
+    previous_action = interview.get('last_action', '')
     interview['target'] = target
-    if target:
+    if target and action == 'ask':
         interview['asked'][target] = interview['asked'].get(target, 0) + 1
+    if action != 'explain':  # 풀어 주기는 앞의 말을 다시 설명할 뿐이다
+        interview['last_action'] = action
     data = {
         'action': action,
+        'previous_action': previous_action,
         'target': {'slot': target, 'label': texts.SLOT[target]['label'],
                    'example_question': texts.SLOT[target]['question']} if target else None,
         'answer_style': style,
@@ -359,10 +405,14 @@ def _interviewer(state, action, target, style, last_answer, revisit=False):
         return {'message': message}
 
     def fallback():
-        if action == 'offer_summary':
-            return {'message': texts.INTERVIEW['offer_summary']}
-        if action == 'acknowledge':
-            return {'message': texts.INTERVIEW['acknowledge']}
+        if action == 'explain':
+            if previous_action in ('offer_summary', 'to_summary'):
+                return {'message': texts.INTERVIEW['explain_offer']}
+            if target:
+                return {'message': texts.INTERVIEW['explain_question'] + texts.SLOT[target]['question']}
+            return {'message': texts.INTERVIEW['more']}
+        if action in ('offer_summary', 'acknowledge', 'more'):
+            return {'message': texts.INTERVIEW[action]}
         question = texts.INTERVIEW['emotion_words'] if word_offer else texts.SLOT[target]['fallback']
         if revisit:
             return {'message': texts.INTERVIEW['revisit_prefix'] + question}
@@ -508,6 +558,16 @@ def confirm_summary(state, decisions, extra=''):
     return _goals_view(state, view)
 
 
+def offer_goals(state):
+    """Goal candidates for a summary the user confirmed on another screen (the v1 summary screen)."""
+    summary = state['summary']
+    if not summary or not summary['confirmed']:
+        raise FlowError(409, '상황 요약을 먼저 확인해 주세요.')
+    _require_no_pending(state)
+    state['goals_offered'] = _goals(state)
+    return _goals_view(state, safety_view(state))
+
+
 def _goals(state):
     summary = state['summary']
     label = summary['partner_label']
@@ -561,13 +621,17 @@ def start_practice(state, goal, difficulty, partner):
         if not ok:
             return {'safety': view}
     previous = state['practice']
-    same = previous and (previous['goal'], previous['difficulty'], previous['partner']) == (goal, difficulty, partner)
+    same = previous and (previous['goal'], previous['difficulty'], previous['partner']) == (goal, difficulty, partner) \
+        and 'concerns' in previous['persona']  # 걸리는 점이 없는 이전 방식의 상대 설정은 새로 만든다
     persona = previous['persona'] if same else _persona(state, goal, difficulty, partner)
     emotion = texts.INITIAL_EMOTION[difficulty]
+    concerns = persona.get('concerns') or texts.DEFAULT_CONCERNS[:CONCERN_COUNT[difficulty]]
     state['practice'] = {
         'round': previous['round'] + 1 if previous else 1, 'goal': goal, 'difficulty': difficulty, 'partner': partner,
         'persona': persona, 'emotion': emotion, 'progress': 0, 'delivered': False, 'ended': None, 'hints': [],
-        'judgments': [], 'recorded': False,
+        'judgments': [], 'recorded': False, 'min_turns': MIN_PRACTICE_TURNS[difficulty],
+        # 상대가 요청을 받아들이기 전에 풀려야 하는 점. 사용자는 상대의 대사로만 알게 된다.
+        'concerns': [{'id': f'c{index}', 'text': text, 'addressed': False} for index, text in enumerate(concerns, 1)],
         'turns': [{'speaker': 'partner', 'text': persona['first_line'], 'action': persona['first_action']}],
     }
     return {'practice': _practice_view(state['practice']), 'safety': view}
@@ -579,26 +643,42 @@ def _persona(state, goal, difficulty, partner):
     trusted = partner == 'trusted'
     label = texts.TRUSTED_LABEL if trusted else summary['partner_label']
     relation = '' if trusted else _m(state, state['interview']['slots']['person']['value'])
+    count = CONCERN_COUNT[difficulty]
+    # 데이터 이름에 누구의 이야기인지 드러낸다. 상대 설정이 사용자 쪽 사정이나 할 말을 가져가지 않게 한다.
+    story = [_m(state, line) for line in lines['what_happened']]
     data = {'partner_label': label, 'alternative': trusted, 'relationship_from_user': relation,
-            'what_happened': [_m(state, line) for line in lines['what_happened']],
+            'user_story': story,
             'partner_view_from_user': [] if trusted else [_m(state, line) for line in lines.get('other_view', [])],
-            'goal': _m(state, goal), 'difficulty': difficulty}
+            'user_goal': _m(state, goal), 'difficulty': difficulty, 'concern_count': count}
+    neutral = '무슨 일 있어요? 천천히 이야기해도 괜찮아요.' if trusted else '무슨 일이에요? 잠깐은 괜찮아요.'
     default = {'role_label': label, 'relationship': relation or label, 'speech_style': '관계에 어울리는 정중한 해요체',
                'practice_backstory': '요즘 일이 많아 여유가 없었다.', 'opening_condition': texts.OPENING_CONDITION[difficulty],
-               'scene': '잠깐 이야기할 시간이 생긴 자리', 'first_action': '',
-               'first_line': '무슨 일 있어요? 천천히 이야기해도 괜찮아요.' if trusted else '무슨 일이에요? 잠깐은 괜찮아요.'}
+               'scene': '잠깐 이야기할 시간이 생긴 자리', 'first_action': '', 'first_line': neutral,
+               'concerns': texts.DEFAULT_CONCERNS[:count]}
+    core, user_side = _goal_core(data['user_goal'], label), ' '.join(story)
 
     def validate(output, final):
-        output = {key: _norm(value) for key, value in output.items()}
-        for key, value in output.items():  # 상대역 호출에 넘기기 전에 지시처럼 보이는 문구를 검사한다
+        concerns = list(dict.fromkeys(item for item in (_norm(item) for item in output['concerns']) if item))
+        output = {key: _norm(value) for key, value in output.items() if key != 'concerns'}
+        for key, value in [*output.items(), *(('concerns', item) for item in concerns)]:
+            # 상대역 호출에 넘기기 전에 지시처럼 보이는 문구를 검사한다
             if looks_like_instruction(value) or _has(value, texts.INSULT_TERMS + FORBIDDEN):
                 raise OutputInvalid(f'suspicious persona field {key}')
         if not output['first_line'] or not output['scene']:
             raise OutputInvalid('persona without opening')
+        spoke_goal = _overlap(core, output['first_line']) >= 0.4  # 상대가 사용자의 할 말을 대신했다
+        copied_story = bool(user_side) and _overlap(output['practice_backstory'], user_side) >= 0.6
+        if not final and (spoke_goal or copied_story or len(concerns) < count):
+            raise OutputInvalid('persona took the user side' if spoke_goal or copied_story else 'too few concerns')
+        if spoke_goal:
+            output['first_line'], output['first_action'] = neutral, ''
+        if copied_story:
+            output['practice_backstory'] = default['practice_backstory']
+        concerns = (concerns + [item for item in texts.DEFAULT_CONCERNS if item not in concerns])[:count]
         if not trusted or not output['role_label'] or len(output['role_label']) > 20:
             output['role_label'] = label  # 누구를 연기할지는 앱이 정한다
         output['first_action'] = _paren(output['first_action'])
-        return output
+        return {**output, 'concerns': concerns}
     return llm.run('persona', data, validate=validate, fallback=lambda: default)
 
 
@@ -634,16 +714,25 @@ def practice_turn(state, message):
     from_hint = _norm(text) in {_norm(hint) for hint in practice['hints']}
     practice['turns'].append({'speaker': 'user', 'id': turn_id, 'text': text, 'from_hint': from_hint})
     judged = _judge(state, practice, turn_id, text)
+    concerns = practice.get('concerns', [])
+    for concern in concerns:
+        if concern['id'] in judged['addressed_concerns']:
+            concern['addressed'] = True
+    open_left = [concern for concern in concerns if not concern['addressed']]
     before = practice['emotion']
-    emotion = _step(before, judged['emotion'])  # 한 턴에 바로 옆 단계로만
+    proposed = 'listening' if open_left and judged['emotion'] == 'accepting' else judged['emotion']
+    emotion = _step(before, proposed)  # 한 턴에 바로 옆 단계로만, 걸리는 점이 남으면 수긍까지 가지 않는다
     delivered = practice['delivered'] or judged['request_delivered']
     progress = max(practice['progress'], judged['progress'])
-    if progress >= 3 and not (emotion == 'accepting' and delivered):
-        progress = 2  # 진척 3은 수긍 상태이고 목표 요청이 구체적으로 전달되었을 때만
+    count = len(user_turns) + 1
+    ready = emotion == 'accepting' and delivered and not open_left and \
+        count >= practice.get('min_turns', MIN_PRACTICE_TURNS[practice['difficulty']])
+    if progress >= 3 and not ready:
+        progress = 2  # 진척 3은 수긍, 구체적인 요청, 걸리는 점 해소, 최소 턴을 모두 채웠을 때만
     practice.update(emotion=emotion, progress=progress, delivered=delivered)
     practice['judgments'].append({'turn_id': turn_id, 'emotion_before': before, 'emotion': emotion,
-                                  'progress': progress, 'tags': judged['tags']})
-    count = len(user_turns) + 1
+                                  'progress': progress, 'tags': judged['tags'],
+                                  'addressed': judged['addressed_concerns'], 'concerns_left': len(open_left)})
     ended = 'goal_reached' if progress == 3 else ('turn_limit' if count >= MAX_PRACTICE else None)
     reply = _partner(state, practice, text, judged['tags'], ended)
     practice['turns'].append({'speaker': 'partner', 'text': reply['line'], 'action': reply['action']})
@@ -653,21 +742,33 @@ def practice_turn(state, message):
 
 
 def _judge(state, practice, turn_id, text):
+    open_concerns = [{'id': concern['id'], 'text': _m(state, concern['text'])}
+                     for concern in practice.get('concerns', []) if not concern['addressed']]
+    open_ids = {concern['id'] for concern in open_concerns}
     data = {'goal': _m(state, practice['goal']), 'difficulty': practice['difficulty'],
             'opening_condition': practice['persona']['opening_condition'], 'current_emotion': practice['emotion'],
             'current_progress': practice['progress'], 'request_delivered_before': practice['delivered'],
+            'open_concerns': open_concerns,
             'dialogue': _dialogue(state, practice)[:-1], 'user_turn': {'turn_id': turn_id, 'text': _m(state, text)}}
-    return llm.run('judge', data, fallback=lambda: {'emotion': practice['emotion'], 'progress': practice['progress'],
-                                                    'request_delivered': False, 'tags': []})
+
+    def validate(output, final):
+        output['addressed_concerns'] = [item for item in dict.fromkeys(output['addressed_concerns']) if item in open_ids]
+        return output
+    return llm.run('judge', data, validate=validate,
+                   fallback=lambda: {'emotion': practice['emotion'], 'progress': practice['progress'],
+                                     'request_delivered': False, 'tags': [], 'addressed_concerns': []})
 
 
 def _partner(state, practice, text, tags, ended):
     persona = practice['persona']
     accept = practice['progress'] == 3
+    open_concerns = [concern for concern in practice.get('concerns', []) if not concern['addressed']]
     data = {'persona': {key: persona[key] for key in ('role_label', 'relationship', 'speech_style', 'practice_backstory',
                                                       'opening_condition', 'scene')},
             'difficulty': practice['difficulty'], 'emotion': practice['emotion'],
             'emotion_label': texts.EMOTION_LABELS[practice['emotion']], 'accept_allowed': accept,
+            'open_concern': _m(state, open_concerns[0]['text']) if open_concerns else '',
+            'concerns_left': len(open_concerns),
             'closing': ended is not None, 'end_reason': ended or '', 'judge_tags': tags,
             'dialogue': _dialogue(state, practice)[:-1], 'user_turn': _m(state, text)}
 
@@ -677,6 +778,8 @@ def _partner(state, practice, text, tags, ended):
             raise OutputInvalid('partner line length')
         if _has(line + action, texts.INSULT_TERMS + texts.COACH_TERMS + FORBIDDEN):
             raise OutputInvalid('forbidden expression in partner line')
+        if not accept and not ended and _SETTLED.search(line):
+            raise OutputInvalid('partner settled before the app allowed it')  # 받아들일 조건 전에는 확정하지 않는다
         if 'asked_if_ai' in tags and texts.AI_ANSWER not in line:
             line, action = texts.AI_ANSWER, ''
         return {'line': line, 'action': action}
@@ -696,7 +799,8 @@ def hint(state):
     elif practice['progress'] == 1:
         focus = 'i_statement'
     else:
-        focus = 'listening' if practice['emotion'] == 'defensive' else 'request'
+        open_concerns = any(not concern['addressed'] for concern in practice.get('concerns', []))
+        focus = 'listening' if open_concerns or practice['emotion'] == 'defensive' else 'request'
     lines = _card_lines(state['summary'])
     data = {'goal': _m(state, practice['goal']), 'partner_label': practice['persona']['role_label'], 'next_focus': focus,
             'user_summary': {key: [_m(state, line) for line in lines.get(key, [])]

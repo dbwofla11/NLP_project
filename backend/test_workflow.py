@@ -1,23 +1,38 @@
 import json
-import io
 import os
 import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
-from urllib.error import HTTPError
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from backend import server, workflow
+from backend.ai import llm
+from backend.ai.demo import DemoModel
 
 HEADERS = {'X-Daon-Request': '1'}
 
 
+class RecordingModel:
+    """Demo model that remembers what each AI step received, or fails every call."""
+    model = 'recording'
+
+    def __init__(self, error=None):
+        self.calls, self.error = [], error
+
+    def generate(self, *, task, system, data, schema, max_output_tokens=4000):
+        self.calls.append({'task': task, 'data': json.loads(json.dumps(data))})
+        if self.error:
+            raise self.error
+        return DemoModel().generate(task=task, system=system, data=data, schema=schema)
+
+
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {'SUPABASE_URL':'','SUPABASE_PUBLISHABLE_KEY':'','DAON_STORAGE':'','VERCEL':'','DAON_DATABASE_URL':'','DAON_AI_URL':''})
+        # OPENAI_API_KEY is cleared so a developer's .env never sends test data to a real model (demo model).
+        self.env = patch.dict(os.environ, {'SUPABASE_URL':'','SUPABASE_PUBLISHABLE_KEY':'','DAON_STORAGE':'','VERCEL':'','DAON_DATABASE_URL':'','OPENAI_API_KEY':''})
         self.env.start()
         self.previous_db = server.DB
         server.DB = str(Path(__file__).parent / ('workflow-test-' + uuid.uuid4().hex + '.db'))
@@ -56,7 +71,9 @@ class WorkflowTests(unittest.TestCase):
         s=self.ready_summary()
         values={k:s['summaryCandidate'][k] for k in workflow.SUMMARY_FIELDS}
         s=self.change(s,'summary',values,'PUT')
-        return self.change(s,'practice/start')
+        s=self.change(s,'practice/start')
+        # The AI suggests goals for the confirmed summary; the partner role opens the practice.
+        return self.change(s,'practice/setup',{'goal':s['ai']['setup']['goals'][0],'difficulty':'normal'})
 
     def test_report_and_deletion_are_scoped_to_the_owner(self):
         session = self.ready_practice()
@@ -80,12 +97,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(note['desired_support'], [])
         self.assertEqual(note['additions'], payload['approved_additions'])
         self.assertNotIn('연습 전용 문장', str(note))
-        with patch.dict(os.environ, {'DAON_AI_URL':'https://provider.example'}):
-            with patch.object(workflow, 'urlopen', return_value=io.BytesIO(b'{}')) as provider:
-                self.assertEqual(self.client.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 502)
-                sent = json.loads(provider.call_args.args[0].data)
-                self.assertEqual(set(sent['context']), {'approved_summary', 'approved_additions'})
-                self.assertNotIn('연습 전용 문장', str(sent))
+        model = RecordingModel()
+        with patch.object(llm, 'get_model', return_value=model):
+            self.assertEqual(self.client.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 200)
+        self.assertEqual([call['task'] for call in model.calls], ['safety', 'note'])  # 덧붙인 말을 먼저 안전 분류한다
+        self.assertNotIn('연습 전용 문장', json.dumps(model.calls, ensure_ascii=False))
+        self.assertNotIn('010-1234-5678', json.dumps(model.calls, ensure_ascii=False))
+        with patch.object(llm, 'get_model', return_value=RecordingModel(llm.ModelError('down'))):
+            self.assertEqual(self.client.post(url + '/counselor-report', headers=HEADERS, json=payload).status_code, 503)
         self.assertEqual(self.client.request('DELETE', url, json={}).status_code, 403)
         self.assertEqual(self.client.request('DELETE', url, headers=HEADERS, json={}).status_code, 200)
         self.assertEqual(self.client.get(url).status_code, 404)
@@ -152,7 +171,7 @@ class WorkflowTests(unittest.TestCase):
     def test_zero_turn_finish_has_no_fake_analysis(self):
         s=self.ready_practice()
         s=self.change(s,'practice/finish')
-        self.assertEqual(s['practice']['messages'],[])
+        self.assertEqual([m['role'] for m in s['practice']['messages']],['assistant'])  # 상대 역할의 첫 대사만 있다
         self.assertEqual(s['practice']['utteranceEvaluations'],[])
         self.assertEqual(s['currentStep'],'reflection')
         result=self.change(s,'feedback/generations',status=409)
@@ -162,7 +181,7 @@ class WorkflowTests(unittest.TestCase):
     def test_complete_feedback_and_restore_with_new_login(self):
         s=self.ready_practice()
         s=self.change(s,'practice/messages',{'content':'내 마음도 이해해 줬으면 해'})
-        self.assertEqual(len(s['practice']['messages']),2)
+        self.assertEqual([m['role'] for m in s['practice']['messages']],['assistant','user','assistant'])
         self.assertEqual(s['practice']['utteranceEvaluations'][0]['scores'],None)
         s=self.change(s,'practice/finish')
         s=self.change(s,'reflection',{'thought':'다른 사정이 있었을 수도 있겠네요'},'PUT')
@@ -192,11 +211,12 @@ class WorkflowTests(unittest.TestCase):
         s=self.ready_practice()
         with patch.object(workflow,'generate',side_effect=RuntimeError('provider secret')):
             s=self.change(s,'practice/messages',{'content':'내가 보낸 말'},status=502)
-        self.assertEqual(len(s['practice']['messages']),1)
-        self.assertEqual(s['practice']['messages'][0]['content'],'내가 보낸 말')
+        self.assertEqual(len(s['practice']['messages']),2)
+        self.assertEqual(s['practice']['messages'][-1]['content'],'내가 보낸 말')
+        self.assertEqual(s['practice']['messages'][-1]['responseStatus'],'failed')
         self.assertNotIn('provider secret',json.dumps(s))
         s=self.change(s,'practice/replies')
-        self.assertEqual(len(s['practice']['messages']),2)
+        self.assertEqual(len(s['practice']['messages']),3)
 
     def test_account_deletion_cascades_and_invalidates_all_tokens(self):
         self.ready_practice()
@@ -231,24 +251,32 @@ class WorkflowTests(unittest.TestCase):
         restored=self.client.get(f'/api/v1/sessions/{s["sessionId"]}').json()['data']
         self.assertIn(restored['drafts']['clarification']['answer'],['첫 번째 변경','두 번째 변경'])
 
-    def test_adapter_uses_server_context_and_does_not_expose_profile(self):
-        s=self.ready_practice()
-        with patch.dict(os.environ,{'DAON_AI_URL':'https://adapter.invalid/generate','DAON_AI_TOKEN':'server-only-test-token'}), patch.object(workflow,'urlopen') as provider:
-            provider.return_value.__enter__.return_value=io.BytesIO(json.dumps({'content':'알려줘서 고마워.'}).encode())
+    def test_model_input_uses_saved_context_and_not_the_profile(self):
+        s=self.ready_summary()
+        values={k:s['summaryCandidate'][k] for k in workflow.SUMMARY_FIELDS}
+        s=self.change(s,'summary',{**values,'event':'저장한 사건 문장'},'PUT')
+        model=RecordingModel()
+        with patch.object(llm,'get_model',return_value=model):
+            s=self.change(s,'practice/start')
+            s=self.change(s,'practice/setup',{'goal':s['ai']['setup']['goals'][0]})
             s=self.change(s,'practice/messages',{'content':'내가 바라는 것','userId':'forged-user'})
-            sent=provider.call_args.args[0]
-            payload=json.loads(sent.data)
-        self.assertEqual(payload['context']['summary']['event'],s['practice']['summarySnapshot']['event'])
-        self.assertNotIn('one@example.com',json.dumps(payload))
-        self.assertNotIn('forged-user',json.dumps(payload))
-        self.assertEqual(s['practice']['messages'][-1]['mode'],'ai')
+        self.assertEqual([call['task'] for call in model.calls],['goals','persona','safety','judge','partner'])
+        persona=next(call for call in model.calls if call['task']=='persona')
+        self.assertEqual(persona['data']['user_story'],['저장한 사건 문장'])  # 연습은 확인한 요약 스냅샷을 쓴다
+        sent=json.dumps(model.calls,ensure_ascii=False)
+        self.assertNotIn('one@example.com',sent)
+        self.assertNotIn('forged-user',sent)
+        self.assertEqual(s['practice']['messages'][-1]['mode'],'demo')
+        self.assertNotIn('practice_backstory',json.dumps(s,ensure_ascii=False))  # 연습용 속사정은 화면에 보내지 않는다
 
-    def test_model_limit_returns_413_and_preserves_utterance(self):
+    def test_model_failure_preserves_utterance_and_reports_the_error(self):
         s=self.ready_practice()
-        with patch.dict(os.environ,{'DAON_AI_URL':'https://adapter.invalid/generate'}), patch.object(workflow,'urlopen',side_effect=HTTPError('https://adapter.invalid',413,'too large',{},None)):
-            s=self.change(s,'practice/messages',{'content':'보존할 발화'},status=413)
-        self.assertEqual(s['practice']['messages'][0]['content'],'보존할 발화')
-        self.assertEqual(s['lastError']['code'],'MODEL_CONTEXT_TOO_LARGE')
+        with patch.object(llm,'get_model',return_value=RecordingModel(llm.ModelError('provider down'))):
+            s=self.change(s,'practice/messages',{'content':'보존할 발화'},status=503)
+        self.assertEqual(s['practice']['messages'][-1]['content'],'보존할 발화')
+        self.assertEqual(s['practice']['messages'][-1]['responseStatus'],'failed')
+        self.assertEqual(s['lastError']['code'],'SAFETY_UNAVAILABLE')  # 안전 분류 없이 다음 단계로 넘어가지 않는다
+        self.assertNotIn('provider down',json.dumps(s,ensure_ascii=False))
 
     def test_deleted_account_is_not_recreated_by_inflight_ai(self):
         s=self.create()
