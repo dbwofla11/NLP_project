@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:  # allow `python backend/server.py`
     sys.path.insert(0, str(ROOT))
 
+from backend import i18n  # noqa: E402
 from backend.ai import config as ai_config  # noqa: E402
 from backend.ai.routes import router as ai_router  # noqa: E402
 
@@ -108,7 +109,8 @@ def supabase_missions(config, authorization, payload=None, mission_id=None):
 @app.exception_handler(Exception)
 async def server_error(_request: FastAPIRequest, _exc: Exception):
     if _request.url.path.startswith('/api/v1'):
-        return JSONResponse(status_code=500, content={'error': {'code': 'SERVER_ERROR', 'message': '저장 여부를 확인하지 못했어요. 입력을 유지하고 기록을 다시 열어 주세요.'}})
+        message = i18n.localize('저장 여부를 확인하지 못했어요. 입력을 유지하고 기록을 다시 열어 주세요.', i18n.request_language(_request))
+        return JSONResponse(status_code=500, content={'error': {'code': 'SERVER_ERROR', 'message': message}})
     return JSONResponse(status_code=500, content={'error': '요청을 처리하지 못했어요.'})
 
 
@@ -117,6 +119,7 @@ async def http_error(_request: FastAPIRequest, exc: HTTPException):
     if _request.url.path.startswith('/api/v1'):
         import uuid
         detail = exc.detail if isinstance(exc.detail, dict) else {'code': 'REQUEST_FAILED', 'message': str(exc.detail)}
+        detail = i18n.localize_error(detail, i18n.request_language(_request))  # 화면 언어(X-Daon-Language)로
         return JSONResponse(status_code=exc.status_code, content={'error': {**detail, 'requestId': uuid.uuid4().hex}})
     return JSONResponse(status_code=exc.status_code, content={'error': exc.detail})
 

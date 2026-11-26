@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/feedback.css">
   <link rel="stylesheet" href="/practice.css">
   <link rel="stylesheet" href="/ai.css">
+  <script src="/i18n.js" defer></script>
   <script src="/character.js" defer></script>
   <script src="/feedback.js" defer></script>
   <script src="/report.js" defer></script>
@@ -21,16 +22,16 @@
   <script src="/pwa.js" defer></script>
 </head>
 <body>
-  <main id="app" class="app-shell" aria-label="다온 AI 대화 연습">
-    <div class="loading-scene" role="status" aria-live="polite"><div class="loading-character"><img src="/image.png" alt=""></div><p class="loading-title">잠시만 기다려 주세요</p><p class="loading-copy">대화를 준비하고 있어요.</p><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+  <main id="app" class="app-shell" aria-label="다온 AI 대화 연습" data-i18n-label="app.label">
+    <div class="loading-scene" role="status" aria-live="polite"><div class="loading-character"><img src="/image.png" alt=""></div><p class="loading-title" data-i18n="loading.title">잠시만 기다려 주세요</p><p class="loading-copy" data-i18n="loading.copy">대화를 준비하고 있어요.</p><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   </main>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
-    <h2 id="delete-title">이 대화를 삭제할까요?</h2>
-    <p id="delete-description"><strong id="delete-session-title"></strong> 대화와 연습 기록, 피드백을 함께 삭제해요.</p>
+    <h2 id="delete-title" data-i18n="delete.title">이 대화를 삭제할까요?</h2>
+    <p id="delete-description"><strong id="delete-session-title"></strong><span data-i18n="delete.description"> 대화와 연습 기록, 피드백을 함께 삭제해요.</span></p>
     <p class="error" role="alert"></p>
     <div class="delete-dialog-actions">
-      <button type="button" data-cancel autofocus>취소</button>
-      <button type="button" data-confirm class="danger">삭제하기</button>
+      <button type="button" data-cancel autofocus data-i18n="common.cancel">취소</button>
+      <button type="button" data-confirm class="danger" data-i18n="delete.confirm">삭제하기</button>
     </div>
   </dialog>
 </body>

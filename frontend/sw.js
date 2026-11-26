@@ -1,6 +1,6 @@
 'use strict';
 
-const offlineCacheName = 'daon-offline-v1';
+const offlineCacheName = 'daon-offline-v2';
 const offlinePage = '/offline.html';
 
 self.addEventListener('install', event => {

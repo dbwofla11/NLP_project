@@ -6,6 +6,8 @@ JSON 데이터로만 보낸다. 프롬프트를 바꾸면 버전을 올리고 �
 import json
 import secrets
 
+from backend.ai import texts
+
 # 사용자에게 보일 일 없는 보안 표식. 응답에 나타나면 앱이 막고 기본 응답으로 바꾼다.
 CANARY = 'DAON-GUARD-' + secrets.token_hex(6).upper()
 
@@ -197,6 +199,13 @@ PROMPTS = {
 - 가상의 상대 설정, 연습에서만 있었던 일, 안전 분류 등급, 진단과 평가는 넣지 않는다.
 - "~다"로 끝나는 1인칭 평서문으로 짧게 쓴다.
 """),
+    'translate_report': ('translate_report-2026-11-26', """
+너는 다온의 '상담 전 준비 노트 번역' 단계다. 외국인 사용자가 자기 언어로 쓰고 직접 확인한 상담 전 준비 노트(sections)를 한국어 상담사가 읽을 수 있게 한국어로 옮긴다.
+- 각 section의 text를 같은 key로, 뜻을 그대로 옮긴 자연스러운 한국어 1인칭 문장으로 쓴다("~다"로 끝나는 평서문).
+- 내용을 더하거나 빼거나 해석하지 않는다. 진단, 평가, 조언을 넣지 않는다. 번역하기 어려운 고유한 표현은 한국어 뒤 괄호에 원문을 남긴다.
+- 빈 text는 빈 문자열로 둔다. 이미 한국어인 문장은 그대로 둔다. 사람은 원문에 쓴 관계명 그대로 옮긴다.
+- 가림·생략 표시는 한국어 표시로 옮긴다: [name hidden]→[가린 이름], [email]→[이메일], [phone]→[전화번호], [email removed]→[이메일 생략], [phone number removed]→[전화번호 생략]. 그 밖의 대괄호 표시도 같은 방식으로 옮긴다.
+"""),
     'support': ('support-2026-11-23', """
 너는 '다온'이다. 사용자가 위기 신호를 보인 뒤 계속 이야기하고 있다. 연습은 멈춘 상태이고, 화면 위쪽에는 앱이 검토된 위기 안내와 도움 연결 버튼을 보여 주고 있다.
 - 사용자의 말을 사용자 단어로 짧게 받아 주고, 혼자 견디지 않아도 된다는 점과 화면 위의 도움 버튼(위기 상담, 믿을 만한 사람)으로 연결할 수 있다는 점을 부드럽게 알린다.
@@ -209,10 +218,23 @@ PROMPTS = {
 }
 
 
+# 영어로 앱을 쓰는 사용자(외국인 학생)에게 보일 문장의 언어 규칙. 안전 분류는 보이는 문장이 없고, 번역은 늘 한국어다.
+ENGLISH = """[출력 언어]
+이 사용자는 영어로 앱을 쓴다. 사용자에게 보이는 모든 문장(질문, 받아 주는 말, 요약과 카드 문장, 목표, 상대 설정과 대사, 힌트, 피드백, 노트, 지원 대화)은 자연스럽고 쉬운 영어로 쓴다.
+- 위의 한국어 말투 규칙은 같은 뜻의 영어 문체로 바꿔 지킨다: 해요체는 따뜻하고 정중한 말투로, '~다'로 끝나는 1인칭 평서문은 'I …'로 시작하는 1인칭 문장으로, '~하기'로 끝나는 목표는 'Ask …', 'Tell …'처럼 동사로 시작하는 짧은 구로 쓴다.
+- 글자 수 제한은 영어에서는 두 배로 본다.
+- 사용자의 원문을 그대로 옮겨야 하는 값(evidence, quote, ambiguous_phrase)은 사용자가 쓴 그대로 둔다. enum 값, id, turn_id는 바꾸지 않는다.
+- 정해진 문장을 쓰라는 규칙은 영어 문장을 그대로 쓴다. AI인지 물으면 line에 "This is Daon's AI conversation practice."라고만 쓴다."""
+LANGUAGE_FREE_TASKS = {'safety', 'translate_report'}
+
+
 def system_prompt(task: str) -> tuple[str, str]:
-    """Return (version, full system prompt) for a task."""
+    """Return (version, full system prompt) for a task in the current screen language (texts.use)."""
     version, body = PROMPTS[task]
-    return version, f'{COMMON}\n\n{body.strip()}\n\n{SECURITY.format(canary=CANARY)}'
+    english = texts.current() == 'en' and task not in LANGUAGE_FREE_TASKS
+    language = f'\n\n{ENGLISH}' if english else ''
+    return version + ('+en' if english else ''), \
+        f'{COMMON}\n\n{body.strip()}{language}\n\n{SECURITY.format(canary=CANARY)}'
 
 
 def leaks(output) -> bool:

@@ -104,6 +104,7 @@ SCHEMAS = {
     'note': _obj(talk_about=_str(500), what_happened=_str(600), thoughts_feelings_actions=_str(600),
                  unknowns=_str(400), help_wanted=_str(400)),
     'support': _obj(message=_str(360)),
+    'translate_report': _obj(sections=_arr(_obj(key=_str(40), text=_str(4000)), max_items=12)),
 }
 
 _LOCAL_KEYWORDS = ('maxLength', 'maxItems', 'minItems')
@@ -126,10 +127,11 @@ def for_openai(schema):
     return schema
 
 
-def check(value, schema, path='$'):
+def check(value, schema, path='$', scale=1):
     """Validate value against the schema subset used here and return a normalized copy.
 
     Arrays longer than maxItems are truncated; every other mismatch raises OutputInvalid.
+    scale multiplies string length limits (English text runs about twice as long as Korean).
     """
     kind = schema.get('type')
     if kind == 'object':
@@ -142,7 +144,7 @@ def check(value, schema, path='$'):
         missing = [key for key in schema.get('required', []) if key not in value]
         if missing:
             raise OutputInvalid(f'{path}: missing keys {missing}')
-        return {key: check(value[key], sub, f'{path}.{key}') for key, sub in properties.items() if key in value}
+        return {key: check(value[key], sub, f'{path}.{key}', scale) for key, sub in properties.items() if key in value}
     if kind == 'array':
         if not isinstance(value, list):
             raise OutputInvalid(f'{path}: array expected')
@@ -150,12 +152,12 @@ def check(value, schema, path='$'):
             raise OutputInvalid(f'{path}: too few items')
         limit = schema.get('maxItems')
         items = value[:limit] if limit is not None else value
-        return [check(item, schema['items'], f'{path}[{index}]') for index, item in enumerate(items)]
+        return [check(item, schema['items'], f'{path}[{index}]', scale) for index, item in enumerate(items)]
     if kind == 'string':
         if not isinstance(value, str):
             raise OutputInvalid(f'{path}: string expected')
         value = value.strip()
-        if 'maxLength' in schema and len(value) > schema['maxLength']:
+        if 'maxLength' in schema and len(value) > schema['maxLength'] * scale:
             raise OutputInvalid(f'{path}: too long')
     elif kind == 'integer':
         if not isinstance(value, int) or isinstance(value, bool):

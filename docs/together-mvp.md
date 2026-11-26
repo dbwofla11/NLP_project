@@ -22,6 +22,7 @@ python backend/server.py
 ## 화면과 저장
 
 - 로그인 → 00 나의 대화 → 01 고민 입력 → 02 상황 정리 → 03 요약 → 04 연습 → 05 생각 돌아보기 → 06 피드백 → 완료 목록.
+- 화면 언어는 한국어와 영어 두 가지다. 첫 화면(로그인·회원가입) 오른쪽 위의 지구본 버튼을 누르면 `한국어`·`English`가 나오고, 고르면 바로 바뀐다. 로그인한 뒤에는 마이페이지의 `언어 설정`에서 바꾼다. 고른 언어는 그 기기(브라우저)에 저장되고, 다온의 질문·연습 상대·피드백·안내와 오류 문구도 그 언어로 나온다. 상담 전 리포트는 영어로 쓴 경우 영어 초안을 확인한 뒤 상담사에게 보낼 한국어본을 만들어 다시 확인하고, 한국어로 내보낸다.
 - 이어서 하기와 대화 기록 카드는 현재 단계와 전체 6단계 중 위치를 표시한다. 오른쪽으로 밀거나 삭제를 누르고 확인하면 해당 대화가 삭제된다.
 - 새 대화 화면을 열거나 뒤로 가는 것만으로는 세션을 만들지 않는다. 유효한 고민을 제출할 때 생성한다.
 - AI 모드에서는 새 대화를 시작할 때 국외 전송 확인과 민감정보 처리 동의를 따로 받고, 실명·회사명을 가릴 이름으로 적을 수 있다. 동의 전에는 아무것도 모델로 보내지 않는다. 예시 모드에서 시작한 대화를 AI 모드에서 이어 가면 그 화면에서 동의를 받는다.
@@ -85,7 +86,7 @@ Vercel에서는 같은 이름의 환경변수를 넣고 다시 배포한다. Ver
 
 ## API / DB
 
-새 API는 `/api/v1` 아래에 있다. 모든 회원 데이터는 쿠키 인증과 서버의 소유권 검사를 거친다. 쓰기 요청은 `Content-Type: application/json`, `X-Daon-Request: 1`이 필요하다.
+새 API는 `/api/v1` 아래에 있다. 모든 회원 데이터는 쿠키 인증과 서버의 소유권 검사를 거친다. 쓰기 요청은 `Content-Type: application/json`, `X-Daon-Request: 1`이 필요하다. 화면은 모든 요청에 `X-Daon-Language: ko|en`을 보내고(없으면 한국어), 서버는 그 언어로 새 AI 문장·화면 표시값·오류 문구를 만든다.
 
 | 경로 | 기능 |
 | --- | --- |
@@ -100,6 +101,7 @@ Vercel에서는 같은 이름의 환경변수를 넣고 다시 배포한다. Ver
 | `POST .../practice/messages`, `.../practice/replies`, `.../practice/hints`, `.../practice/finish` | 연습 대사와 명시적 응답 재요청, 힌트, 마치기 |
 | `POST .../support/messages`, `.../support/resume` | 위기 화면의 지원 대화와 다시 시작 |
 | `PUT .../reflection`, `POST .../feedback/generations`, `.../complete` | 생각·피드백·완료 |
+| `POST .../counselor-report`, `.../counselor-report/korean` | 완료한 대화의 상담 전 리포트 초안(화면 언어), 확인한 초안의 상담사용 한국어본(`confirmed`, `sections: [{key, text}]`) |
 | `GET .../clarification`, `.../summary`, `.../practice/messages`, `.../practice/evaluations`, `.../reflection`, `.../feedback` | 해당 세션 저장 문서 조회 |
 
 테이블은 `accounts`, `auth_tokens`, `conversation_sessions`, `request_keys`다. 세션 JSON 문서 전체를 DB 트랜잭션으로 저장한다. 버전 조건부 UPDATE로 충돌과 중복 처리를 막고, 회원 삭제는 외래키 cascade로 관련 행을 함께 삭제한다. 로컬 JSON 파일은 영구 원본으로 쓰지 않는다.
@@ -129,6 +131,7 @@ npm run check
 npm test
 npm run test:auth
 npm run test:ai
+npm run test:i18n
 ```
 
 브라우저 검증은 설치된 Chrome/Chromium을 사용하며 실행 파일이 자동으로 발견되지 않으면 `CHROME_PATH`를 지정한다. 별도의 Python 실행 파일이 필요하면 `PYTHON`을 지정한다. 테스트는 임시 SQLite와 동적 localhost 포트만 사용하며 실제 운영 계정을 만들지 않는다. 화면 캡처는 무시되는 `.qa/results/`에 저장한다.

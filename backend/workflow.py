@@ -12,7 +12,9 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from backend.ai import bridge
+from backend import i18n
+from backend.ai import bridge, texts
+from backend.ai.privacy import omit_contacts
 
 try:
     from .workflow_store import Store, load_session, save_session
@@ -108,6 +110,7 @@ def generate(task, session):
 
 
 def report_context(data):
+    """Approved report input. Run inside texts.use(language): removed contacts are marked in that language."""
     summary = data.get('approved_summary')
     additions = data.get('approved_additions')
     if not isinstance(summary, dict) or set(summary) != set(SUMMARY_FIELDS) or not isinstance(additions, list):
@@ -116,8 +119,7 @@ def report_context(data):
     def clean(value):
         if not isinstance(value, str):
             fail(422, 'INVALID_REPORT', '리포트 내용은 글로 입력해 주세요.')
-        value = re.sub(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', '[이메일 생략]', value)
-        return re.sub(r'(?<!\d)(?:\+82[- .]?)?0?1[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)', '[전화번호 생략]', value).strip()
+        return omit_contacts(value).strip()
 
     approved = {k: clean(v) for k, v in summary.items()}
     extras = []
@@ -134,26 +136,56 @@ def report_context(data):
 
 
 def generate_report(context, session):
-    """Counselor report draft from the approved summary and additions only (AI 파이프라인의 준비 노트)."""
+    """Counselor report draft from the approved summary and additions only (AI 파이프라인의 준비 노트).
+    The draft is in the screen language (session['language'])."""
     return bridge.report(context, session)
+
+
+REPORT_SECTION_KEY = re.compile(r'[a-z][a-z0-9_]{0,39}')
+
+
+def translation_sections(data):
+    """Sections of a checked report draft to put into Korean. Run inside texts.use(language)."""
+    sections = data.get('sections')
+    if not isinstance(sections, list) or not 1 <= len(sections) <= 12:
+        fail(422, 'INVALID_REPORT', '번역할 리포트 내용을 확인해 주세요.')
+    result, seen = [], set()
+    for item in sections:
+        if not isinstance(item, dict) or set(item) != {'key', 'text'} or not isinstance(item['key'], str) \
+                or not REPORT_SECTION_KEY.fullmatch(item['key']) or item['key'] in seen or not isinstance(item['text'], str):
+            fail(422, 'INVALID_REPORT', '번역할 리포트 내용을 확인해 주세요.')
+        if len(item['text']) > 4000:
+            fail(422, 'INVALID_REPORT', '항목마다 4,000자 안쪽으로 적어 주세요.')
+        seen.add(item['key'])
+        result.append({'key': item['key'], 'text': omit_contacts(item['text']).strip()})
+    if not any(item['text'] for item in result):
+        fail(422, 'EMPTY_REPORT', '리포트에 포함할 내용을 하나 이상 입력해 주세요.')
+    return result
+
+
+def translate_report(sections, session):
+    """Korean version of the report draft the user checked in their own language (for the counselor)."""
+    return bridge.translate_report(sections, session)
 
 
 def new_message(role, content, **extra):
     return {'id': uuid.uuid4().hex, 'role': role, 'content': content, 'createdAt': now(), **extra}
 
 
-def document(concern, ai_state):
+def document(concern, ai_state, language='ko'):
     stamp = now()
     return {'schemaVersion': 1, 'sessionId': uuid.uuid4().hex, 'title': concern.strip().splitlines()[0], 'createdAt': stamp, 'updatedAt': stamp, 'version': 1, 'status': 'in_progress', 'currentStep': 'clarification', 'completedSteps': [], 'initialConcern': concern,
+            # Screen language of the latest request ('ko' or 'en'). New AI text follows it; saved text stays as written.
+            'language': language,
             'drafts': {}, 'clarification': {'messages': [], 'answeredQuestionCount': 0}, 'summary': None, 'summaryCandidate': None, 'summaryHistory': [], 'summaryDirty': False,
             'practice': {'started': False, 'finished': False, 'summarySnapshot': None, 'setup': None, 'messages': [], 'utteranceEvaluations': [], 'history': []}, 'reflection': {'thought': ''}, 'feedback': None, 'pendingOperation': None, 'lastError': None,
             # AI pipeline state (backend/ai/bridge.py). Responses expose only bridge.public().
             'ai': ai_state}
 
 
-def present(s):
-    """A session as the screen sees it: internal AI state replaced by its public view."""
-    return {**s, 'ai': bridge.public(s)}
+def present(s, language='ko'):
+    """A session as the screen sees it in the screen language: internal AI state replaced by its public view."""
+    return {**s, 'ai': bridge.public(s, language), 'lastError': i18n.localize_error(s.get('lastError'), language)}
 
 
 def allowed_step(s, step):
@@ -431,23 +463,23 @@ def register(app, local_path):
 
     @router.get('/sessions')
     def sessions(request: Request, status: str | None = None):
-        account=user(request)
+        account,lang=user(request),i18n.request_language(request)
         if status and status not in ('in_progress','completed'): fail(422,'INVALID_STATUS','상태를 확인해 주세요.')
         with store.connect() as db:
             rows=db.execute('SELECT document FROM conversation_sessions WHERE user_id=? ORDER BY updated_at DESC,id DESC',(account['id'],)).fetchall()
         result=[json.loads(row['document']) for row in rows]
-        return {'data': [present(s) for s in result if not status or s['status']==status]}
+        return {'data': [present(s,lang) for s in result if not status or s['status']==status]}
 
     @router.post('/sessions', status_code=201)
     async def create(request: Request):
-        account,data=user(request),await body(request)
+        account,data,lang=user(request),await body(request),i18n.request_language(request)
         with store.connect() as db:
             old,key=receipt(db,account,request,data)
-            if old: return {'data': present(old)}
-            s=document(text(data,'initialConcern'),bridge.start(data))
+            if old: return {'data': present(old,lang)}
+            s=document(text(data,'initialConcern'),bridge.start(data),lang)
             db.execute('INSERT INTO conversation_sessions (id,user_id,version,updated_at,document) VALUES (?,?,?,?,?)',(s['sessionId'],account['id'],1,s['updatedAt'],json.dumps(s,ensure_ascii=False)))
             record_receipt(db,account,key,s['sessionId'])
-        return {'data': present(s)}
+        return {'data': present(s,lang)}
 
     @router.delete('/sessions/{session_id}')
     async def delete_session(session_id: str, request: Request):
@@ -460,17 +492,35 @@ def register(app, local_path):
                 fail(404, 'SESSION_NOT_FOUND', '대화를 찾을 수 없어요.')
         return {'data': {'deleted': True}}
 
-    @router.post('/sessions/{session_id}/counselor-report')
-    async def counselor_report(session_id: str, request: Request):
-        account, data = user(request), await body(request)
+    def reviewed_session(account, session_id, data):
         with store.connect() as db:
             s = load_session(db, account['id'], session_id)
         if s['status'] != 'completed' or not s.get('summary') or s['summary'].get('source') != 'user_confirmed':
             fail(409, 'REPORT_NOT_READY', '상황 요약을 확인하고 대화를 완료한 뒤 리포트를 만들 수 있어요.')
         if data.get('confirmed') is not True:
             fail(422, 'REVIEW_REQUIRED', '초안에 넣을 내용을 먼저 확인해 주세요.')
-        context = report_context(data)
+        return s
+
+    @router.post('/sessions/{session_id}/counselor-report')
+    async def counselor_report(session_id: str, request: Request):
+        account, data, lang = user(request), await body(request), i18n.request_language(request)
+        s = reviewed_session(account, session_id, data)
+        s['language'] = lang  # 초안은 지금 화면 언어로 만든다(저장하지 않는 사본)
+        with texts.use(lang):
+            context = report_context(data)
         result = await run_in_threadpool(generate_report, context, s)
+        return {'data': result}
+
+    # Registered before the generic /sessions/{id}/{action} route so that it is matched first.
+    @router.post('/sessions/{session_id}/counselor-report/korean')
+    async def counselor_report_korean(session_id: str, request: Request):
+        """Korean version of the draft a user checked in another language: the counselor reads Korean."""
+        account, data, lang = user(request), await body(request), i18n.request_language(request)
+        s = reviewed_session(account, session_id, data)
+        s['language'] = lang
+        with texts.use(lang):
+            sections = translation_sections(data)
+        result = await run_in_threadpool(translate_report, sections, s)
         return {'data': result}
 
     @router.get('/sessions/{session_id}')
@@ -481,16 +531,16 @@ def register(app, local_path):
         if section not in allowed: fail(404,'NOT_FOUND','요청을 찾을 수 없어요.')
         with store.connect() as db:
             s=load_session(db,account['id'],session_id)
-        return {'data': present(s)}
+        return {'data': present(s,i18n.request_language(request))}
 
     @router.api_route('/sessions/{session_id}/{action:path}',methods=['POST','PUT','PATCH'])
     async def change(session_id: str, action: str, request: Request):
-        account,data=user(request),await body(request)
+        account,data,lang=user(request),await body(request),i18n.request_language(request)
         expected_method={'state':'PATCH','summary':'PUT','reflection':'PUT'}.get(action,'POST')
         if request.method!=expected_method: fail(405,'METHOD_NOT_ALLOWED','요청 방식을 확인해 주세요.')
         with store.connect() as db:
             old,key=receipt(db,account,request,data)
-            if old: return {'data': present(old)}
+            if old: return {'data': present(old,lang)}
             s=load_session(db,account['id'],session_id)
             if s['status']=='completed': fail(409,'SESSION_COMPLETED','완료한 대화는 읽기 전용이에요.')
             if type(data.get('expectedVersion')) is not int or data['expectedVersion']!=s['version']: fail(409,'VERSION_CONFLICT','다른 화면에서 변경됐어요. 입력은 유지하고 최신 기록을 다시 열어 주세요.')
@@ -505,9 +555,11 @@ def register(app, local_path):
                 s['updatedAt'] = now()
                 save_session(db,account['id'],s,s['version'])
                 record_receipt(db,account,key,session_id)
-                return {'data':present(s)}
+                return {'data':present(s,lang)}
             if s['pendingOperation']: fail(409,'OPERATION_IN_PROGRESS','이전 요청을 처리하고 있어요. 잠시 후 기록을 다시 열어 주세요.')
-            task=mutate(s,action,data)
+            s['language']=lang  # 이번 요청에서 새로 만드는 AI 문장은 지금 화면 언어를 따른다
+            with texts.use(lang):
+                task=mutate(s,action,data)
             operation=uuid.uuid4().hex if task else None
             s['pendingOperation']={'id':operation,'task':task,'startedAt':now()} if task else None
             s['lastError']=None
@@ -538,8 +590,8 @@ def register(app, local_path):
                     save_session(db,account['id'],current,previous)
                 s=current
             if error:
-                return JSONResponse(status_code=response_status,content={'error':{**error,'requestId':uuid.uuid4().hex},'data':present(s)})
-        return {'data': present(s)}
+                return JSONResponse(status_code=response_status,content={'error':{**i18n.localize_error(error,lang),'requestId':uuid.uuid4().hex},'data':present(s,lang)})
+        return {'data': present(s,lang)}
 
     app.include_router(router)
     return store

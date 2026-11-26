@@ -5,7 +5,8 @@
     "check": "node --check frontend/app.js",
     "test": "node tests/frontend.test.cjs",
     "test:auth": "node tests/auth.test.cjs",
-    "test:ai": "node tests/ai.test.cjs"
+    "test:ai": "node tests/ai.test.cjs",
+    "test:i18n": "node tests/i18n.test.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.65.1"
