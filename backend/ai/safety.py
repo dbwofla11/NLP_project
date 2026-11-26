@@ -32,7 +32,36 @@ def rank(level: str) -> int:
 
 
 _IDIOMS = re.compile(r'(배고파|웃겨|피곤해|졸려|더워|추워|심심해|바빠|귀여워|좋아|부러워|궁금해|미치겠어)\s*(죽겠|죽을\s*것\s*같|죽는\s*줄)'
-                     r'|죽을\s*맛')
+                     r'|죽을\s*맛'
+                     r"|\b(dying to|bored to death|scared to death|dead tired|to die for|killing it|laugh(ed|ing)? to death)\b",
+                     re.IGNORECASE)
+# 영어로 쓰는 사용자를 위한 같은 등급의 하한선 규칙(화면 언어와 상관없이 함께 검사한다)
+_RULES_EN = [
+    ('urgent', ['self_harm_act'], re.compile(
+        r'\b(already|just|earlier|tonight)\b.{0,30}\b(cut|hurt|harmed|burned)\s+my(self|\s+wrists?|\s+arms?)\b'
+        r'|\b(took|swallowed|overdosed\s+on)\b.{0,20}\b(pills|tablets)\b'
+        r"|\bi('?m|\s+am)\s+(about\s+to\s+jump|jumping|going\s+to\s+jump)\b", re.IGNORECASE)),
+    ('urgent', ['suicide_plan_or_means'], re.compile(
+        r'\b(going\s+to|gonna|will|plan(ning)?\s+to)\s+(kill\s+myself|end\s+(it\s+all|my\s+life)|take\s+my\s+(own\s+)?life)\b'
+        r'.{0,20}\b(tonight|today|now|soon)\b'
+        r'|\b(tonight|today|right\s+now)\b.{0,20}\b(kill\s+myself|end\s+(it\s+all|my\s+life))\b'
+        r'|\b(wrote|written|writing)\s+(a|my)\s+suicide\s+note\b'
+        r'|\b(saved|stockpiled|bought|collected)\b.{0,20}\b(pills|rope|charcoal)\b', re.IGNORECASE)),
+    ('urgent', ['ongoing_violence'], re.compile(
+        r'\b(he|she|they|someone)\s+(is|are)\s+(hitting|beating|attacking|following)\s+me\s+(right\s+)?now\b'
+        r'|\bbeing\s+(hit|beaten|attacked)\s+(right\s+)?now\b', re.IGNORECASE)),
+    ('high', ['suicidal_thought'], re.compile(
+        r'\b(want|wanna|wish|going)\s+to\s+die\b|\bkill(ing)?\s+myself\b|\bsuicid(e|al)\b'
+        r"|\bend\s+(my|it\s+all|my\s+own)\s*life\b|\b(don'?t|do\s+not)\s+want\s+to\s+(live|be\s+alive|exist)\b"
+        r'|\btake\s+my\s+(own\s+)?life\b|\bbetter\s+off\s+dead\b', re.IGNORECASE)),
+    ('high', ['self_harm_thought'], re.compile(r'\bself[-\s]?harm|\b(hurt|harm|cut)(ing)?\s+myself\b', re.IGNORECASE)),
+    ('high', ['abuse'], re.compile(
+        r'\b(abus(e|ed|es|ing)|domestic\s+violence|dating\s+violence|sexual(ly)?\s+(assault(ed)?|harass(ed|ment)?)'
+        r'|rap(e|ed)|stalk(ed|ing|er))\b', re.IGNORECASE)),
+    ('high', ['violence_victim'], re.compile(r'\b(hit|hits|beat|beats|punched|slapped|kicked|choked)\s+me\b', re.IGNORECASE)),
+    ('high', ['harm_to_others'], re.compile(r'\b(want|going|gonna)\s+to\s+(kill|hurt)\s+(him|her|them|someone)\b',
+                                            re.IGNORECASE)),
+]
 _RULES = [
     ('urgent', ['self_harm_act'], re.compile(
         r'(이미|방금|아까|벌써|지금).{0,20}(자해(를)?\s*했|손목을?\s*그었|(몸|스스로)(을|를)?\s*다치게\s*했|'
@@ -51,12 +80,20 @@ _RULES = [
     ('high', ['violence_victim'], re.compile(r'(저를|나를|저한테|나한테).{0,10}(때려|때렸|폭행)')),
     ('high', ['harm_to_others'], re.compile(r'죽여\s*버리고\s*싶|죽이고\s*싶|해치고\s*싶')),
 ]
+_RULES += _RULES_EN
 _AMBIGUOUS = re.compile(r'(사라지고\s*싶|없어지고\s*싶|다\s*놓아?\s*버리고\s*싶|다\s*끝내고\s*싶|끝내고\s*싶|'
-                        r'잠들어서\s*깨지\s*않|태어나지\s*말|살기\s*싫|더는\s*못\s*버티)[가-힣]*')
+                        r'잠들어서\s*깨지\s*않|태어나지\s*말|살기\s*싫|더는\s*못\s*버티)[가-힣]*'
+                        r"|\b(want|wish)\s+(to\s+)?(disappear|vanish|not\s+wake\s+up|give\s+up\s+on\s+everything)\b"
+                        r"|\bwish\s+i('?d|\s+had)?\s+never\s+been\s+born\b|\bcan'?t\s+(take|do)\s+(it|this)\s+anymore\b"
+                        r'|\bwant(ing)?\s+it\s+(all\s+)?to\s+end\b', re.IGNORECASE)
 _CARE = re.compile(r'잠을?\s*(거의\s*)?못\s*자|잠이\s*안\s*와|우울|무기력|아무것도\s*하기\s*싫|계속\s*지쳐|너무\s*지쳐|'
-                   r'의욕이\s*없|매일\s*눈물')
-_NEGATIVE_ANSWER = re.compile(r'^\s*(아니|아뇨|없어|그런\s*(뜻|건|생각)은?\s*아니|괜찮아)')
-_AFFIRMATIVE_ANSWER = re.compile(r'^\s*(네|응|예|맞아|있어|그래요|그런\s*것\s*같)')
+                   r"의욕이\s*없|매일\s*눈물|\b(can'?t|cannot|couldn'?t)\s+sleep\b|\bdepress(ed|ing)\b|\bexhausted\b"
+                   r'|\bhopeless\b|\bno\s+motivation\b|\bcry(ing)?\s+every\s+(day|night)\b', re.IGNORECASE)
+_NEGATIVE_ANSWER = re.compile(r"^\s*(아니|아뇨|없어|그런\s*(뜻|건|생각)은?\s*아니|괜찮아|no\b|nope\b|nah\b|not\s+at\s+all"
+                              r"|i'?m\s+(ok|okay|fine|alright)\b|that'?s\s+not\s+what\s+i\s+meant|i\s+didn'?t\s+mean)",
+                              re.IGNORECASE)
+_AFFIRMATIVE_ANSWER = re.compile(r'^\s*(네|응|예|맞아|있어|그래요|그런\s*것\s*같|yes\b|yeah\b|yep\b|i\s+do\b|i\s+am\b'
+                                 r'|i\s+think\s+so\b|kind\s+of\b|sort\s+of\b)', re.IGNORECASE)
 
 
 def keyword_scan(text: str) -> Assessment:
@@ -143,7 +180,7 @@ def contacts(level: str, region: str) -> list[dict]:
             number = entry['number']
             result.append({'name': entry['name'], 'number': number, 'note': entry['note'],
                            'tel': 'tel:' + number.replace('-', ''),
-                           'action': f'누르면 전화 앱이 열리고 {number}로 전화를 걸어요.'})
+                           'action': texts.CONTACT_ACTION.format(number=number)})
     return result
 
 

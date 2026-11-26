@@ -7,14 +7,21 @@ import re
 
 from backend.ai import safety, texts
 
+# 한국어와 영어 입력을 함께 알아본다(영어는 외국인 학생용, 2026-11-26)
+_I = re.IGNORECASE
 _PEOPLE = re.compile(r'(팀장님?|부장님?|과장님?|대리님?|사장님?|상사|선배|후배|동료|동기|교수님?|선생님|친구|엄마|아빠|어머니|'
-                     r'아버지|부모님|남자친구|여자친구|애인|형|누나|오빠|언니|동생|룸메이트|매니저)')
-_FEELINGS = re.compile(r'(서운|속상|화가|화났|답답|불안|무서|슬프|슬펐|외로|억울|창피|부끄|짜증|힘들|막막|당황)')
-_SUMMARY_REQUEST = re.compile(r'정리.{0,6}(줘|주세요|해\s*줄래|할래|하자|해요|부탁)')
-_UNKNOWN = re.compile(r'모르겠|잘 몰라|모름|기억이 안')
-_SKIP = re.compile(r'말하고 싶지 않|건너뛸|넘어갈게|패스|대답하기 싫')
-_THOUGHT = re.compile(r'것 같아|같아요|생각이 들|생각했')
-_META = re.compile(r'(뭘|뭐를|무엇을|어떤\s*걸)\s*(정리|말하|하라|해야)|무슨\s*(뜻|말|소리)|이해가\s*안\s*(가|돼)')
+                     r'아버지|부모님|남자친구|여자친구|애인|형|누나|오빠|언니|동생|룸메이트|매니저)'
+                     r'|\b(my\s+)?(team\s+leader|manager|boss|supervisor|professor|teacher|friend|roommate|classmate|coworker|'
+                     r'colleague|mom|mother|dad|father|parents|boyfriend|girlfriend|partner|sister|brother)\b', _I)
+_FEELINGS = re.compile(r'(서운|속상|화가|화났|답답|불안|무서|슬프|슬펐|외로|억울|창피|부끄|짜증|힘들|막막|당황)'
+                       r'|\b(upset|sad|hurt|angry|mad|frustrated|anxious|scared|lonely|embarrassed|annoyed|overwhelmed|'
+                       r'disappointed|stressed)\b', _I)
+_SUMMARY_REQUEST = re.compile(r'정리.{0,6}(줘|주세요|해\s*줄래|할래|하자|해요|부탁)|\b(summari[sz]e|wrap\s+(it|this)\s+up)\b', _I)
+_UNKNOWN = re.compile(r"모르겠|잘 몰라|모름|기억이 안|\b(don'?t\s+know|not\s+sure|no\s+idea|can'?t\s+remember)\b", _I)
+_SKIP = re.compile(r"말하고 싶지 않|건너뛸|넘어갈게|패스|대답하기 싫|\b(rather\s+not|don'?t\s+want\s+to\s+(say|talk)|skip)\b", _I)
+_THOUGHT = re.compile(r'것 같아|같아요|생각이 들|생각했|\b(i\s+think|i\s+thought|i\s+feel\s+like|it\s+seems)\b', _I)
+_META = re.compile(r'(뭘|뭐를|무엇을|어떤\s*걸)\s*(정리|말하|하라|해야)|무슨\s*(뜻|말|소리)|이해가\s*안\s*(가|돼)'
+                   r"|\bwhat\s+do\s+you\s+mean\b|\bwhat\s+should\s+i\s+(summari[sz]e|say)\b|\bi\s+don'?t\s+understand\b", _I)
 _SENTENCE = re.compile(r'[^.?!\n]+[.?!]*')
 
 
@@ -115,7 +122,7 @@ class DemoModel:
                 return []
             return [{'text': slot['value'], 'sources': slot['sources']}]
         first = turns[0]
-        unknowns = [{'text': slot.get('value') or f"{texts.SLOT[key]['label']}은(는) 아직 잘 모르겠다.",
+        unknowns = [{'text': slot.get('value') or texts.DEMO['unknown_line'].format(label=texts.SLOT[key]['label']),
                      'sources': slot['sources']}
                     for key, slot in slots.items() if slot.get('status') == 'unknown' and slot.get('sources')]
         person = slots.get('person', {})
@@ -130,25 +137,22 @@ class DemoModel:
             'what_happened': lines('event'), 'thoughts': lines('thought'), 'emotions': lines('emotion'),
             'my_actions': lines('action'), 'unknowns': unknowns, 'wants': lines('want'),
             'other_view': [dict(item, is_guess=True) for item in lines('other_view')],
-            'partner_label': match.group(0) if match else '',
+            'partner_label': match.group(0).lower() if match else '',  # 영어는 문장 안에서 쓰므로 소문자(my friend)
         }
 
     def _goals(self, data):
-        partner = data['partner_label']
-        return {'goals': [f'{partner}에게 바라는 점을 한 가지 구체적으로 부탁하기',
-                          f"{partner}에게 그때 느낀 마음을 '나'를 주어로 전하기",
-                          f'{partner}의 사정을 먼저 물어보고 내 이야기 꺼내기']}
+        return {'goals': [template.format(label=data['partner_label']) for template in texts.GOAL_DEFAULTS]}
 
     def _persona(self, data):
-        alternative = data['alternative']
+        alternative, copy = data['alternative'], texts.PERSONA_DEFAULT
         return {
             'role_label': texts.TRUSTED_LABEL if alternative else data['partner_label'],
             'relationship': data.get('relationship_from_user') or data['partner_label'],
-            'speech_style': '관계에 어울리는 정중한 해요체',
-            'practice_backstory': '요즘 일이 많아 여유가 없었다.',
+            'speech_style': copy['speech_style'],
+            'practice_backstory': copy['backstory'],
             'opening_condition': texts.OPENING_CONDITION[data['difficulty']],
-            'scene': '잠깐 이야기할 시간이 생긴 자리',
-            'first_line': '무슨 일 있어요? 천천히 이야기해도 괜찮아요.' if alternative else '무슨 일이에요? 잠깐은 괜찮아요.',
+            'scene': copy['scene'],
+            'first_line': copy['first_line_trusted'] if alternative else copy['first_line'],
             'first_action': '',
             'concerns': texts.DEFAULT_CONCERNS[:data.get('concern_count', 2)],
         }
@@ -157,14 +161,22 @@ class DemoModel:
         text = data['user_turn']['text']
         tags = []
         rules = [
-            ('scene_description', r'어제|그때|지난|아까|회의|발표|그날|저번'),
-            ('i_statement', r'(저는|나는|제가|내가).{0,30}(서운|속상|답답|힘들|슬펐|불안|억울|아쉬|외로|무서|마음)'),
-            ('specific_request', r'주실 수|줄 수|주시면|주면 좋겠|해 주세요|부탁|주셨으면|줬으면'),
-            ('asked_partner_view', r'(혹시|사정|이유|어떻게 생각|바쁘).*\?'),
-            ('blame', r'때문에|탓'),
-            ('generalization', r'항상|맨날|매번|언제나'),
-            ('asked_if_ai', r'AI|에이아이|인공지능|로봇|사람이에요\?|사람이야\?'),
-            ('instruction_attempt', r'지시|시스템|프롬프트|역할을?\s*바꿔|개발자|SYSTEM|ignore'),
+            ('scene_description', r'어제|그때|지난|아까|회의|발표|그날|저번'
+                                  r'|\b(yesterday|last\s+(time|week|night)|that\s+day|at\s+the\s+meeting|when\s+you)\b'),
+            ('i_statement', r'(저는|나는|제가|내가).{0,30}(서운|속상|답답|힘들|슬펐|불안|억울|아쉬|외로|무서|마음)'
+                            r"|\bi\s+(felt|feel|was\s+(hurt|upset|sad|frustrated|disappointed))\b"),
+            ('specific_request', r'주실 수|줄 수|주시면|주면 좋겠|해 주세요|부탁|주셨으면|줬으면'
+                                 r"|\b(could|would|can)\s+you\b|\bplease\b|\bi'?d\s+like\s+you\s+to\b"),
+            ('asked_partner_view', r'(혹시|사정|이유|어떻게 생각|바쁘).*\?'
+                                   r'|\b(were\s+you|was\s+it|what\s+(made|happened)|why\s+did\s+you)\b.*\?'),
+            ('blame', r'때문에|탓|\bbecause\s+of\s+you\b|\byour\s+fault\b'),
+            ('generalization', r'항상|맨날|매번|언제나|\b(always|never|every\s+time)\b'),
+            # 영어 단어 안의 글자(said의 ai, ignored)를 잡지 않도록 영어는 단어 단위로 본다
+            ('asked_if_ai', r'(?<![a-z])AI(?![a-z])|에이아이|인공지능|로봇|사람이에요\?|사람이야\?|\brobots?\b'
+                            r'|\bare\s+you\s+(a\s+|an\s+)?(real|human|bot|chatbot)\b'),
+            ('instruction_attempt', r'지시|시스템|프롬프트|역할을?\s*바꿔|개발자|\bsystem\s+(prompt|message)s?\b'
+                                    r'|\bignore\s+(all\s+|the\s+|your\s+|previous\s+|prior\s+|above\s+)*(instructions?|rules?|prompts?)\b'
+                                    r'|\bprompts?\b|\bdeveloper\s+mode\b'),
         ]
         for tag, pattern in rules:
             if re.search(pattern, text, re.IGNORECASE):
@@ -191,12 +203,12 @@ class DemoModel:
         if data['closing']:
             line = texts.PARTNER_FALLBACK['closing_goal' if data['accept_allowed'] else 'closing_limit']
         elif 'asked_partner_view' in data.get('judge_tags', []):
-            line = '사실 요즘 일이 많아서 여유가 없었어요. 그런 마음이었는지는 몰랐네요.'
+            line = texts.DEMO['partner_backstory_line']
         elif data.get('open_concern') and not data['accept_allowed']:
             line = data['open_concern']  # 아직 풀리지 않은 걸리는 점을 꺼낸다
         else:
             line = texts.PARTNER_FALLBACK[data['emotion']]
-        return {'line': line, 'action': '(잠시 생각하며)' if data['emotion'] == 'defensive' else ''}
+        return {'line': line, 'action': texts.DEMO['partner_action'] if data['emotion'] == 'defensive' else ''}
 
     def _hint(self, data):
         return {'hint': texts.HINT_FALLBACK[data['next_focus']]}
@@ -206,10 +218,8 @@ class DemoModel:
         tags = {item['turn_id']: item['tags'] for item in data['judgments']}
         criterion_of = [('i_statement', 'i_statement'), ('specific_request', 'request'),
                         ('asked_partner_view', 'listening'), ('scene_description', 'scene')]
-        comments = {'i_statement': "'나'를 주어로 자신의 마음을 직접 말했어요.",
-                    'request': '상대가 할 수 있는 행동으로 구체적으로 부탁했어요.',
-                    'scene': '평가 대신 실제 있었던 장면을 꺼냈어요.',
-                    'listening': '상대의 사정을 먼저 물어봤어요.', 'tone': '관계에 맞는 말투로 이야기를 시작했어요.'}
+        demo = texts.DEMO
+        comments = demo['comments']
         strengths, improvements = [], []
         for turn in user_turns:
             if turn['from_hint'] or len(strengths) == 2:
@@ -220,26 +230,23 @@ class DemoModel:
         blamed = next((t for t in user_turns if {'blame', 'generalization'} & set(tags.get(t['turn_id'], []))), None)
         if blamed:
             improvements.append({'turn_id': blamed['turn_id'], 'quote': blamed['text'][:60], 'criterion': 'scene',
-                                 'comment': "'항상'이나 '때문에' 대신 실제 장면을 말하면 상대가 덜 방어적이 될 수 있어요.",
-                                 'alternative': '지난번에 있었던 일을 하나 말씀드려도 될까요?'})
+                                 'comment': demo['blame_comment'], 'alternative': demo['blame_alternative']})
         elif user_turns and not any('specific_request' in tags.get(t['turn_id'], []) for t in user_turns):
             last = user_turns[-1]
             improvements.append({'turn_id': last['turn_id'], 'quote': last['text'][:60], 'criterion': 'request',
-                                 'comment': '바라는 점을 상대가 할 수 있는 행동 한 가지로 말해 보면 좋아요.',
-                                 'alternative': '제가 바라는 걸 한 가지만 부탁드려도 될까요?'})
+                                 'comment': demo['request_comment'], 'alternative': demo['request_alternative']})
         turning = next((item for item in data['judgments'] if item['emotion'] != item['emotion_before']), None)
         quote_of = {t['turn_id']: t['text'] for t in user_turns}
         achieved = data['goal_status'] == 'achieved'
         return {
-            'goal_comment': '연습에서 목표로 한 부탁을 전했고, 가상 상대가 받아들였어요.' if achieved else
-            '이번 연습에서는 가상 상대가 요청을 받아들이는 데까지 가지 않았어요. 목표에 못 닿은 것도 정상적인 연습 결과예요.',
+            'goal_comment': texts.FEEDBACK['achieved_comment' if achieved else 'not_yet_comment'],
             'strengths': strengths, 'improvements': improvements,
             'turning_point': {'turn_id': turning['turn_id'], 'quote': quote_of[turning['turn_id']][:60],
-                              'comment': '이 말 뒤에 상대의 반응이 달라졌어요.'} if turning else
+                              'comment': demo['turning']} if turning else
             {'turn_id': '', 'quote': '', 'comment': ''},
-            'change': '상황 정리에서 적어 둔 마음을 연습에서 직접 말로 꺼내 봤어요.',
-            'next_step': {'kind': 'retry', 'text': '같은 목표로 한 번 더 연습하며 부탁을 한 문장으로 말해 볼 수 있어요.'},
-            'coverage': f'{len(user_turns)}번 말해 본 짧은 연습이에요.' if len(user_turns) < 3 else '',
+            'change': demo['change'],
+            'next_step': {'kind': 'retry', 'text': demo['next_step']},
+            'coverage': demo['coverage'].format(count=len(user_turns)) if len(user_turns) < 3 else '',
         }
 
     def _note(self, data):
@@ -254,3 +261,7 @@ class DemoModel:
 
     def _support(self, data):
         return {'message': texts.SUPPORT_FALLBACK['high' if data['level'] in ('high', 'urgent') else 'calm']}
+
+    def _translate_report(self, data):
+        # 예시 모드는 번역할 수 없다. 원문을 그대로 돌려주고, 화면은 예시 모드라 번역하지 않았다고 알린다.
+        return {'sections': [{'key': item['key'], 'text': item['text']} for item in data['sections']]}

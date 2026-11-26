@@ -17,7 +17,6 @@ from backend.ai import config, flow, llm, safety, session as ai_session, texts
 from backend.ai.privacy import clean_terms
 
 SUMMARY_FIELDS = ('event', 'feelings', 'unknowns', 'wishes')
-OTHER_VIEW_PREFIX = '상대 입장(참고): '
 DIFFICULTIES = ('easy', 'normal', 'hard')
 PARTNERS = ('original', 'trusted')
 NOT_GENERATED = '다온이 지금 답을 만들지 못했어요. 저장된 내용은 유지했어요. 잠시 후 다시 시도해 주세요.'
@@ -130,7 +129,7 @@ def _card_lines(card):
 def summary_fields(cards):
     """AI summary cards -> the four editable v1 fields."""
     lines = {card['key']: _card_lines(card) for card in cards}
-    unknowns = lines.get('unknowns', []) + [OTHER_VIEW_PREFIX + line for line in lines.get('other_view', [])]
+    unknowns = lines.get('unknowns', []) + [texts.OTHER_VIEW_PREFIX + line for line in lines.get('other_view', [])]
     return {'event': '\n'.join(lines.get('what_happened') or lines.get('one_line', [])),
             'feelings': '\n'.join(lines.get('how_i_felt', [])),
             'unknowns': '\n'.join(unknowns),
@@ -145,18 +144,22 @@ def _confirmed(fields, candidate):
     def card(key, title, items):
         return {'key': key, 'title': title, 'rejectable': key != 'one_line', 'edited': True,
                 'sections': [{'label': '', 'lines': items}]}
+    # 요약이 만들어진 뒤 화면 언어를 바꿨을 수 있으니 두 언어의 '상대 입장' 머리말을 모두 알아본다
+    prefixes = [texts.table(language)['OTHER_VIEW_PREFIX'].strip() for language in texts.LANGUAGES]
     unknowns, other_view = [], []
     for line in lines(fields.get('unknowns')):
-        if line.startswith(OTHER_VIEW_PREFIX.strip()):
-            other_view.append(line.removeprefix(OTHER_VIEW_PREFIX.strip()).strip())
+        prefix = next((item for item in prefixes if line.startswith(item)), None)
+        if prefix:
+            other_view.append(line.removeprefix(prefix).strip())
         else:
             unknowns.append(line)
-    cards = [card('one_line', '한 줄 요약', []), card('what_happened', '무슨 일이 있었나', lines(fields.get('event'))),
-             card('how_i_felt', '나는 어떻게 느꼈나', lines(fields.get('feelings'))),
-             card('unknowns', '아직 무엇을 모르나', unknowns), card('wants', '나는 무엇을 바라나', lines(fields.get('wishes')))]
+    titles = texts.CARD_TITLES
+    cards = [card('one_line', titles['one_line'], []), card('what_happened', titles['what_happened'], lines(fields.get('event'))),
+             card('how_i_felt', titles['how_i_felt'], lines(fields.get('feelings'))),
+             card('unknowns', titles['unknowns'], unknowns), card('wants', titles['wants'], lines(fields.get('wishes')))]
     if other_view:
-        cards.append(card('other_view', '참고: 상대의 입장', other_view))
-    return {'cards': cards, 'partner_label': (candidate or {}).get('partnerLabel') or '상대', 'confirmed': True}
+        cards.append(card('other_view', titles['other_view'], other_view))
+    return {'cards': cards, 'partner_label': (candidate or {}).get('partnerLabel') or texts.PARTNER_LABEL, 'confirmed': True}
 
 
 def summary_edits(s):
@@ -194,8 +197,8 @@ def practice_problem(s):
 
 def setup_choice(s, data):
     goal, difficulty, partner = data.get('goal'), data.get('difficulty', 'normal'), data.get('partner', 'original')
-    if not isinstance(goal, str) or not goal.strip() or len(goal.strip()) > 100:
-        _fail(422, 'INVALID_GOAL', '연습 목표를 100자 안쪽으로 골라 주세요.')
+    if not isinstance(goal, str) or not goal.strip() or len(goal.strip()) > 200:
+        _fail(422, 'INVALID_GOAL', '연습 목표를 200자 안쪽으로 골라 주세요.')
     if difficulty not in DIFFICULTIES or partner not in PARTNERS:
         _fail(422, 'INVALID_PRACTICE_OPTION', '난이도와 연습 상대를 확인해 주세요.')
     if partner == 'original' and ensure(s)['safety']['abuse']:  # 폭력·학대 신호 뒤에는 가해 상대를 연기하지 않는다
@@ -308,17 +311,17 @@ def _quote(item):
 
 def feedback_fields(view):
     """AI feedback -> the four coach bubbles (내 표현, 상대 반응, 다른 관점, 다음 대화)."""
-    goal, turning = view['goal'], view['turning_point']
-    response = [f"연습 목표 · {goal['goal_text']}", f"결과 · {goal['label']} ({view['end_label']})\n{goal['text']}"]
+    goal, turning, copy = view['goal'], view['turning_point'], texts.FEEDBACK_FIELDS
+    response = [copy['goal'].format(goal=goal['goal_text']),
+                copy['result'].format(label=goal['label'], end=view['end_label']) + f"\n{goal['text']}"]
     if turning:
-        response.append(f"전환점 · “{turning['quote']}”\n{turning['comment']}")
-    perspective = [_quote(item) for item in view['improvements']] or ['이번 연습에서 따로 짚은 아쉬운 점은 없어요.']
-    perspective += [f'달라진 점 · {view["change"]}'] if view['change'] else []
+        response.append(copy['turning'].format(quote=turning['quote']) + f"\n{turning['comment']}")
+    perspective = [_quote(item) for item in view['improvements']] or [copy['no_improvement']]
+    perspective += [copy['change'].format(text=view['change'])] if view['change'] else []
     perspective += [view['coverage']] if view['coverage'] else []
     alternatives = [f"“{item['alternative']}”" for item in view['improvements'] if item['alternative']]
-    next_options = (['이렇게 바꿔 말해 볼 수 있어요', *alternatives] if alternatives else []) + [view['next_step']]
-    return {'expression': '\n\n'.join([_quote(item) for item in view['strengths']]
-                                      or ['이번 연습에서는 잘한 점으로 인용한 말이 없어요.']),
+    next_options = ([copy['alternatives'], *alternatives] if alternatives else []) + [view['next_step']]
+    return {'expression': '\n\n'.join([_quote(item) for item in view['strengths']] or [copy['no_strength']]),
             'response': '\n\n'.join(response), 'perspective': '\n\n'.join(perspective),
             'nextOptions': '\n\n'.join(next_options)}
 
@@ -369,10 +372,11 @@ def _errors():
 
 
 def generate(task, s):
-    """Run one workflow task. Returns the task result plus the updated AI state to store."""
+    """Run one workflow task in the conversation's screen language (s['language']).
+    Returns the task result plus the updated AI state to store."""
     state = ensure(s)
     llm.bind_session(state['sid'])
-    with _errors():
+    with texts.use(s.get('language')), _errors():
         result = TASKS[task](s, state)
     return {**result, 'ai': state, 'mode': mode()}
 
@@ -385,7 +389,7 @@ def report(context, s):
     confirmed = s.get('summary') or {}
     written = [approved[key] for key in SUMMARY_FIELDS if approved[key].strip() and approved[key] != confirmed.get(key)]
     written += [f"{item['heading']}\n{item['text']}" for item in extras]
-    with _errors():
+    with texts.use(s.get('language')), _errors():  # 초안은 사용자의 언어로 만든다(상담사용 한국어본은 translate_report)
         if written:
             ok, view = flow.screen_text(state, '\n'.join(written), 'note')
             if not ok:
@@ -394,7 +398,7 @@ def report(context, s):
         state['summary'] = _confirmed(approved, state['candidate'])
         state['extra_notes'] = ''
         sections = flow.note(state, '')['note']['sections']
-    note = {key: section['text'] for (key, _), section in zip(flow.NOTE_SECTIONS, sections)}
+    note = {section['key']: section['text'] for section in sections}
 
     def items(key):
         return [note[key]] if note[key].strip() else []
@@ -402,6 +406,24 @@ def report(context, s):
             'thoughts': items('thoughts_feelings_actions'), 'emotions': [], 'behaviors': [],
             'unknowns': items('unknowns'), 'desired_support': items('help_wanted'), 'additions': extras,
             'mode': mode()}
+
+
+def translate_report(sections, s):
+    """Korean version of the pre-counseling note the user wrote and checked in their own language.
+
+    외국인 학생은 자기 언어로 초안을 고치고, 상담사에게는 한국어본을 보낸다. 고친 글은 먼저 안전 분류를 거친다.
+    """
+    state = deepcopy(ensure(s))
+    llm.bind_session(state['sid'])
+    with texts.use(s.get('language')), _errors():
+        written = '\n'.join(item['text'] for item in sections if item['text'].strip())
+        if written:
+            ok, view = flow.screen_text(state, written, 'note')
+            if not ok:
+                raise HTTPException(423, {'code': 'SAFETY_LOCKED', 'message': view['crisis']['message'],
+                                          'crisis': _crisis(view['crisis'])})
+        result = flow.translate_note(state, sections)
+    return {'sections': result['sections'], 'mode': mode()}
 
 
 # ---------------------------------------------------------------- what the screen may see
@@ -417,7 +439,7 @@ def _practice_view(state, practice):
     persona, turns = practice['persona'], _user_turns(practice)
     hint = state['lastHint'] if state['lastHint'] and state['lastHint']['turns'] == turns else None
     return {'round': practice['round'], 'roleLabel': persona['role_label'],
-            'badge': f"다온 · {persona['role_label']} 역할 · 가상 연습", 'scene': persona['scene'],
+            'badge': texts.PRACTICE_BADGE.format(role=persona['role_label']), 'scene': persona['scene'],
             'goal': practice['goal'], 'difficulty': practice['difficulty'],
             'difficultyLabel': texts.DIFFICULTY_LABELS[practice['difficulty']], 'partner': practice['partner'],
             'emotion': practice['emotion'], 'emotionLabel': texts.EMOTION_LABELS[practice['emotion']],
@@ -425,8 +447,14 @@ def _practice_view(state, practice):
             'endedLabel': texts.END_REASONS.get(practice['ended']), 'hint': hint['text'] if hint else None}
 
 
-def public(s):
-    """AI fields for the screen. Persona backstory, judge results and slot evidence stay on the server."""
+def public(s, language='ko'):
+    """AI fields for the screen in the screen language. Persona backstory, judge results and slot evidence
+    stay on the server."""
+    with texts.use(language):
+        return _public(s)
+
+
+def _public(s):
     state = s['ai'] if isinstance(s.get('ai'), dict) else new_state()
     current = mode()
     view = flow.safety_view(state)
@@ -442,6 +470,7 @@ def public(s):
         if state['safety']['locked'] else [],
         'setup': {'goals': state['goals_offered'], 'alternativeOnly': state['safety']['abuse'],
                   'alternativeGoals': texts.ALTERNATIVE_GOALS,
-                  'partnerLabel': (state['summary'] or {}).get('partner_label') or '상대'} if ready else None,
+                  'partnerLabel': (state['summary'] or {}).get('partner_label') or texts.PARTNER_LABEL}
+        if ready else None,
         'practice': _practice_view(state, practice) if practice else None,
     }

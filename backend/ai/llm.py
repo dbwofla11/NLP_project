@@ -14,7 +14,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from backend.ai import config, prompts, schemas
+from backend.ai import config, prompts, schemas, texts
 from backend.ai.schemas import OutputInvalid
 
 log = logging.getLogger('daon.ai')
@@ -302,12 +302,13 @@ def run(task: str, data: dict, *, validate=None, fallback=None, max_output_token
     model = get_model()
     version, system = prompts.system_prompt(task)
     schema = schemas.SCHEMAS[task]
+    scale = 2 if texts.current() == 'en' and task not in prompts.LANGUAGE_FREE_TASKS else 1
     last_error = None
     for attempt in (1, 2):
         started = time.monotonic()
         try:
             output = schemas.check(model.generate(task=task, system=system, data=data, schema=schema,
-                                                  max_output_tokens=max_output_tokens), schema)
+                                                  max_output_tokens=max_output_tokens), schema, scale=scale)
             if prompts.leaks(output):
                 raise OutputInvalid('security marker in output')
             if validate:

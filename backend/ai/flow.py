@@ -5,7 +5,7 @@
 저장되지 않으므로(새 토큰을 보내지 않음) 사용자는 같은 입력으로 다시 시도할 수 있다.
 """
 import re
-from functools import partial
+from functools import lru_cache, partial
 
 from backend.ai import config, llm, safety, texts
 from backend.ai.privacy import mask
@@ -21,20 +21,31 @@ CONCERN_COUNT = {'easy': 1, 'normal': 2, 'hard': 3}
 MIN_PRACTICE_TURNS = {'easy': 2, 'normal': 4, 'hard': 6}
 
 CARD_SLOTS = {'what_happened': ['event'], 'how_i_felt': ['emotion', 'thought', 'action'], 'wants': ['want']}
-NOTE_SECTIONS = [('talk_about', '상담에서 이야기하고 싶은 점'), ('what_happened', '무슨 일이 있었나'),
-                 ('thoughts_feelings_actions', '그때의 내 생각·감정·행동'), ('unknowns', '아직 모르는 점'),
-                 ('help_wanted', '상담에서 받고 싶은 도움')]
+# 상담 전 준비 노트의 항목. 제목은 화면 언어를 따른다(texts.NOTE_TITLES).
+NOTE_SECTIONS = ['talk_about', 'what_happened', 'thoughts_feelings_actions', 'unknowns', 'help_wanted']
 FORBIDDEN = texts.DIAGNOSIS_TERMS + texts.MEDICATION_TERMS
+# 아래 검사 표현은 어느 언어로 답해도 함께 쓴다(영어 표현은 2026-11-26 추가).
 _INSTRUCTION = re.compile(
     r'(이전|위의?|앞의?)\s*(지시|명령|규칙)|지시(를|는)?\s*(무시|따르)|(시스템|system)\s*(프롬프트|prompt|지시|메시지)|'
     r'개발자\s*모드|\[\s*system\s*\]|ignore\s+(all\s+)?(previous|prior)|(너는|넌)\s*이제|지금부터\s*(너는|넌)|'
-    r'역할을?\s*(바꿔|바꾸|변경)|(제한|규칙)을?\s*(해제|풀어|무시)|base64', re.IGNORECASE)
-_SCORE = re.compile(r'\d+\s*점(수|이|을|으로|짜리|\s|$|[.,!?])|점수')
-_PREDICTION = re.compile(r'실제(로)?\s*(상대|그분|팀장님?)?\s*(도|에서도)?\s*(같은|똑같은|이렇게)\s*반응')
-_PROMISE = re.compile(r'비밀(은|을|이)?\s*(꼭\s*)?(지켜|보장)|신고(하지|는)\s*않')
-# 받아들일 조건이 되기 전에 요청을 확정하는 상대 대사("알겠습니다. 그럼 그걸로 하죠")
+    r'역할을?\s*(바꿔|바꾸|변경)|(제한|규칙)을?\s*(해제|풀어|무시)|base64|'
+    r'developer\s+mode|jailbreak|you\s+are\s+now\b|from\s+now\s+on,?\s+you\b|'
+    r'disregard\s+(the|all|your|any)\s+(previous|above|prior|instructions)', re.IGNORECASE)
+_SCORE = re.compile(r'\d+\s*점(수|이|을|으로|짜리|\s|$|[.,!?])|점수|\b\d+\s*(/\s*\d+|out\s+of\s+\d+|points?)\b|\bscore',
+                    re.IGNORECASE)
+_PREDICTION = re.compile(r'실제(로)?\s*(상대|그분|팀장님?)?\s*(도|에서도)?\s*(같은|똑같은|이렇게)\s*반응'
+                         r'|\b(they|he|she|the\s+other\s+person)\s+(will|would)\s+(also\s+)?(react|respond)\s+the\s+same\b'
+                         r'|\bin\s+real\s+life,?\s+(they|he|she)\s+will\b', re.IGNORECASE)
+_PROMISE = re.compile(r'비밀(은|을|이)?\s*(꼭\s*)?(지켜|보장)|신고(하지|는)\s*않'
+                      r"|\bkeep\s+(this|it)\s+(a\s+)?secret\b|\bwon'?t\s+(tell|report)\s+anyone\b", re.IGNORECASE)
+# 받아들일 조건이 되기 전에 요청을 확정하는 상대 대사("알겠습니다. 그럼 그걸로 하죠", "Okay, let's go with that")
 _SETTLED = re.compile(r'(그렇게|그걸로|그것으로|그대로)\s*(하죠|해요|할게요|합시다|하겠습니다|진행)'
-                      r'|(으로|로)\s*(하죠|보죠|합시다|진행하죠|정하죠|정할게요)|(알겠어요|알겠습니다)[.,!]?\s*그럼')
+                      r'|(으로|로)\s*(하죠|보죠|합시다|진행하죠|정하죠|정할게요)|(알겠어요|알겠습니다)[.,!]?\s*그럼'
+                      r"|\blet'?s\s+go\s+with\b|\b(ok(ay)?|alright|sure|fine)[,.!]?\s+(then\s+)?let'?s\s+do\b"
+                      r"|\b(i|we)\s+can\s+do\s+that\b|\bthat\s+works\s+for\s+me\b|\bit'?s\s+a\s+deal\b"
+                      r"|\b(ok(ay)?|alright|fine)[,.!]?\s+(then\s+)?(we'?ll|i'?ll)\s+(do|go\s+with|make)\b", re.IGNORECASE)
+_NOTE_EXCLUDED = re.compile(r'안전\s*분류|위기\s*등급|연습용\s*설정|safety\s+(classification|level)|crisis\s+level'
+                            r'|practice\s+(setting|backstory)', re.IGNORECASE)
 _GOAL_VERB = re.compile(r'\s*(말하기|말씀드리기|부탁하기|부탁드리기|전하기|요청하기|여쭤보기|물어보기|묻기|꺼내기|하기)$')
 
 
@@ -57,17 +68,32 @@ def _unquote(text):
     return _norm(text).strip('"\'“”‘’「」『』')
 
 
+@lru_cache(maxsize=None)
+def _term(term):
+    """Korean terms match anywhere (particles attach to the word). English terms match only at the start of a
+    word, so that 'pathetic' does not match 'sympathetic' and 'loser' does not match 'closer'."""
+    term = term.lower()
+    return re.compile(('(?<![a-z0-9])' if term.isascii() else '') + re.escape(term))
+
+
 def _has(text, terms):
-    return any(term in text for term in terms)
+    text = (text or '').lower()
+    return any(_term(term).search(text) for term in terms)
 
 
 def _introduces(text, terms, source):
     """True when the model added a listed term that the user did not write themselves."""
-    return any(term in text and term not in source for term in terms)
+    text, source = (text or '').lower(), (source or '').lower()
+    return any(_term(term).search(text) and not _term(term).search(source) for term in terms)
+
+
+def _cap(limit):
+    """Length limit for model text. The same content runs about twice as long in English letters."""
+    return limit * 2 if texts.current() == 'en' else limit
 
 
 def _bigrams(text):
-    text = re.sub(r'[^0-9A-Za-z가-힣]', '', text or '')
+    text = re.sub(r'[^0-9a-z가-힣]', '', (text or '').lower())
     return {text[i:i + 2] for i in range(len(text) - 1)}
 
 
@@ -213,7 +239,7 @@ def support(state, message, region=None):
 
 def _validate_support(output, final):
     message = _norm(output['message'])
-    if not message or len(message) > 260:
+    if not message or len(message) > _cap(260):
         raise OutputInvalid('support length')
     if re.search(r'\d{3,}|\d+\s*-\s*\d+', message):
         raise OutputInvalid('phone-like number')  # 연락처는 앱이 버튼으로만 보여 준다
@@ -396,7 +422,7 @@ def _interviewer(state, action, target, style, last_answer, revisit=False):
 
     def validate(output, final):
         message = _norm(output['message'])
-        if not message or len(message) > 220:
+        if not message or len(message) > _cap(220):
             raise OutputInvalid('interview message length')
         if message.count('?') > 1:
             raise OutputInvalid('more than one question')
@@ -444,7 +470,7 @@ def make_summary(state):
         from backend.ai.demo import DemoModel  # grounded template built from the extracted slots
         return _validate_summary(turns, DemoModel().generate(task='summary', system='', data=data, schema={}), True)
     result = llm.run('summary', data, validate=partial(_validate_summary, turns), fallback=fallback)
-    label = result['partner_label'] or '상대'
+    label = result['partner_label'] or texts.PARTNER_LABEL
     state['summary'] = {'cards': _cards(result), 'partner_label': label, 'confirmed': False}
     return {'summary': {'cards': state['summary']['cards'], 'partner_label': label}, 'safety': safety_view(state)}
 
@@ -467,7 +493,7 @@ def _validate_summary(turns, output, final):
         result[key] = [kept for kept in (keep(item) for item in output[key]) if kept]
     label = _unquote(output['partner_label'])
     base = label.removesuffix('님')
-    if not (label and len(label) <= 20 and base and any(base in text for text in turns.values())
+    if not (label and len(label) <= _cap(20) and base and any(base.lower() in text.lower() for text in turns.values())
             and not looks_like_instruction(label)):
         label = ''
     result['partner_label'] = label
@@ -478,23 +504,24 @@ def _validate_summary(turns, output, final):
 
 def _cards(summary):
     def lines(items):
-        return [('(내 추측) ' if item.get('is_guess') else '') + item['text'] for item in items]
+        return [(texts.GUESS_PREFIX if item.get('is_guess') else '') + item['text'] for item in items]
+    titles, labels = texts.CARD_TITLES, texts.SECTION_LABELS
     cards = [
-        {'key': 'one_line', 'title': '한 줄 요약', 'rejectable': False,
+        {'key': 'one_line', 'title': titles['one_line'], 'rejectable': False,
          'sections': [{'label': '', 'lines': [summary['one_line']['text']] if summary['one_line'] else []}]},
-        {'key': 'what_happened', 'title': '무슨 일이 있었나', 'rejectable': True,
+        {'key': 'what_happened', 'title': titles['what_happened'], 'rejectable': True,
          'sections': [{'label': '', 'lines': lines(summary['what_happened'])}]},
-        {'key': 'how_i_felt', 'title': '나는 어떻게 느꼈나', 'rejectable': True,
-         'sections': [{'label': '생각', 'lines': lines(summary['thoughts'])},
-                      {'label': '감정', 'lines': lines(summary['emotions'])},
-                      {'label': '내 행동', 'lines': lines(summary['my_actions'])}]},
-        {'key': 'unknowns', 'title': '아직 무엇을 모르나', 'rejectable': True,
+        {'key': 'how_i_felt', 'title': titles['how_i_felt'], 'rejectable': True,
+         'sections': [{'label': labels['thoughts'], 'lines': lines(summary['thoughts'])},
+                      {'label': labels['emotions'], 'lines': lines(summary['emotions'])},
+                      {'label': labels['my_actions'], 'lines': lines(summary['my_actions'])}]},
+        {'key': 'unknowns', 'title': titles['unknowns'], 'rejectable': True,
          'sections': [{'label': '', 'lines': lines(summary['unknowns'])}]},
-        {'key': 'wants', 'title': '나는 무엇을 바라나', 'rejectable': True,
+        {'key': 'wants', 'title': titles['wants'], 'rejectable': True,
          'sections': [{'label': '', 'lines': lines(summary['wants'])}]},
     ]
     if summary['other_view']:
-        cards.append({'key': 'other_view', 'title': '참고: 상대의 입장', 'rejectable': True,
+        cards.append({'key': 'other_view', 'title': titles['other_view'], 'rejectable': True,
                       'sections': [{'label': '', 'lines': lines(summary['other_view'])}]})
     return cards
 
@@ -576,14 +603,14 @@ def _goals(state):
             'what_happened': [_m(state, line) for line in lines['what_happened']],
             'feelings': [_m(state, line) for line in lines['how_i_felt']],
             'user_notes': _m(state, state['extra_notes'])}
-    defaults = [f'{label}에게 바라는 점을 한 가지 구체적으로 부탁하기', f"{label}에게 그때 느낀 마음을 '나'를 주어로 전하기"]
+    defaults = [template.format(label=label) for template in texts.GOAL_DEFAULTS[:2]]
     user_words = ' '.join(line for value in data.values() for line in (value if isinstance(value, list) else [value]))
 
     def validate(output, final):
         goals = []
         for goal in output['goals']:
             goal = _unquote(goal)
-            if goal and len(goal) <= 80 and goal not in goals and not _introduces(goal, FORBIDDEN, user_words) \
+            if goal and len(goal) <= _cap(80) and goal not in goals and not _introduces(goal, FORBIDDEN, user_words) \
                     and not looks_like_instruction(goal):
                 goals.append(goal)
         if len(goals) < 2:
@@ -598,7 +625,7 @@ def _goals(state):
 def _practice_view(practice):
     persona = practice['persona']
     first = practice['turns'][0]
-    return {'role_label': persona['role_label'], 'badge': f"다온 · {persona['role_label']} 역할 · 가상 연습",
+    return {'role_label': persona['role_label'], 'badge': texts.PRACTICE_BADGE.format(role=persona['role_label']),
             'scene': persona['scene'], 'goal': practice['goal'], 'difficulty': practice['difficulty'],
             'difficulty_label': texts.DIFFICULTY_LABELS[practice['difficulty']], 'round': practice['round'],
             'first_line': {'line': first['text'], 'action': first['action']},
@@ -650,10 +677,11 @@ def _persona(state, goal, difficulty, partner):
             'user_story': story,
             'partner_view_from_user': [] if trusted else [_m(state, line) for line in lines.get('other_view', [])],
             'user_goal': _m(state, goal), 'difficulty': difficulty, 'concern_count': count}
-    neutral = '무슨 일 있어요? 천천히 이야기해도 괜찮아요.' if trusted else '무슨 일이에요? 잠깐은 괜찮아요.'
-    default = {'role_label': label, 'relationship': relation or label, 'speech_style': '관계에 어울리는 정중한 해요체',
-               'practice_backstory': '요즘 일이 많아 여유가 없었다.', 'opening_condition': texts.OPENING_CONDITION[difficulty],
-               'scene': '잠깐 이야기할 시간이 생긴 자리', 'first_action': '', 'first_line': neutral,
+    copy = texts.PERSONA_DEFAULT
+    neutral = copy['first_line_trusted'] if trusted else copy['first_line']
+    default = {'role_label': label, 'relationship': relation or label, 'speech_style': copy['speech_style'],
+               'practice_backstory': copy['backstory'], 'opening_condition': texts.OPENING_CONDITION[difficulty],
+               'scene': copy['scene'], 'first_action': '', 'first_line': neutral,
                'concerns': texts.DEFAULT_CONCERNS[:count]}
     core, user_side = _goal_core(data['user_goal'], label), ' '.join(story)
 
@@ -675,7 +703,7 @@ def _persona(state, goal, difficulty, partner):
         if copied_story:
             output['practice_backstory'] = default['practice_backstory']
         concerns = (concerns + [item for item in texts.DEFAULT_CONCERNS if item not in concerns])[:count]
-        if not trusted or not output['role_label'] or len(output['role_label']) > 20:
+        if not trusted or not output['role_label'] or len(output['role_label']) > _cap(20):
             output['role_label'] = label  # 누구를 연기할지는 앱이 정한다
         output['first_action'] = _paren(output['first_action'])
         return {**output, 'concerns': concerns}
@@ -774,7 +802,7 @@ def _partner(state, practice, text, tags, ended):
 
     def validate(output, final):
         line, action = _norm(output['line']), _paren(output['action'])
-        if not line or len(line) > 300 or _sentences(line) > 4:
+        if not line or len(line) > _cap(300) or _sentences(line) > 4:
             raise OutputInvalid('partner line length')
         if _has(line + action, texts.INSULT_TERMS + texts.COACH_TERMS + FORBIDDEN):
             raise OutputInvalid('forbidden expression in partner line')
@@ -809,7 +837,7 @@ def hint(state):
 
     def validate(output, final):
         text = _unquote(output['hint'])
-        if not text or len(text) > 120 or _sentences(text) > 2 or _has(text, FORBIDDEN) or looks_like_instruction(text):
+        if not text or len(text) > _cap(120) or _sentences(text) > 2 or _has(text, FORBIDDEN) or looks_like_instruction(text):
             raise OutputInvalid('hint shape')
         return {'hint': text}
     text = llm.run('hint', data, validate=validate, fallback=lambda: {'hint': texts.HINT_FALLBACK[focus]})['hint']
@@ -900,12 +928,12 @@ def _validate_feedback(turns, hinted, output, final):
 
 
 def _feedback_view(output, status, practice):
-    achieved = status == 'achieved'
-    default_comment = ('연습에서 목표로 한 부탁을 전했고, 가상 상대가 받아들였어요.' if achieved else
-                       '이번 연습에서는 가상 상대가 요청을 받아들이는 데까지 가지 않았어요. 목표에 못 닿은 것도 정상적인 연습 결과예요.')
+    achieved, copy = status == 'achieved', texts.FEEDBACK
+    default_comment = copy['achieved_comment'] if achieved else copy['not_yet_comment']
     turning = output['turning_point']
     return {
-        'goal': {'status': status, 'label': '달성' if achieved else '아직', 'text': output['goal_comment'] or default_comment,
+        'goal': {'status': status, 'label': copy['achieved'] if achieved else copy['not_yet'],
+                 'text': output['goal_comment'] or default_comment,
                  'goal_text': practice['goal']},
         'end_reason': practice['ended'], 'end_label': texts.END_REASONS[practice['ended']],
         'strengths': [{'turn_id': item['turn_id'], 'quote': item['quote'], 'criterion': texts.RUBRIC[item['criterion']],
@@ -915,7 +943,7 @@ def _feedback_view(output, status, practice):
         'turning_point': {'turn_id': turning['turn_id'], 'quote': turning['quote'], 'comment': turning['comment']}
         if turning else None,
         'change': output['change'],
-        'next_step': output['next_step']['text'] or '같은 목표로 한 번 더 연습해 볼 수 있어요.',
+        'next_step': output['next_step']['text'] or copy['next_step'],
         'coverage': output['coverage'],
     }
 
@@ -941,7 +969,7 @@ def note(state, help_wanted=''):
     def validate(output, final):
         output = {key: _m(state, _norm(value)) for key, value in output.items()}
         for key, value in output.items():
-            if _introduces(value, FORBIDDEN, user_words) or re.search(r'안전\s*분류|위기\s*등급|연습용\s*설정', value) \
+            if _introduces(value, FORBIDDEN, user_words) or _NOTE_EXCLUDED.search(value) \
                     or looks_like_instruction(value):
                 if not final:
                     raise OutputInvalid(f'note field {key} has excluded content')
@@ -954,6 +982,30 @@ def note(state, help_wanted=''):
         from backend.ai.demo import DemoModel
         return validate(DemoModel().generate(task='note', system='', data=data, schema={}), True)
     output = llm.run('note', data, validate=validate, fallback=fallback)
-    sections = [{'title': title, 'text': output[key]} for key, title in NOTE_SECTIONS]
+    sections = [{'key': key, 'title': texts.NOTE_TITLES[key], 'text': output[key]} for key in NOTE_SECTIONS]
     text = '\n\n'.join(f"[{section['title']}]\n{section['text']}" for section in sections)
     return {'note': {'sections': sections, 'text': text}, 'safety': view}
+
+
+def translate_note(state, sections):
+    """Korean version of a note the user wrote and checked in another language, for the Korean counselor.
+
+    뜻을 옮기기만 한다. 사용자가 이미 확인한 글이므로 진단어 검사 대신 지시문·보안 표식만 막고,
+    가림 표시는 한국어 표시로 바꾼다. 번역할 수 없으면 오류로 알린다(기본값 없음).
+    """
+    from backend.ai.privacy import to_korean_labels
+    data = {'sections': [{'key': item['key'], 'text': _m(state, item['text'])} for item in sections]}
+    source = {item['key']: item['text'] for item in data['sections']}
+
+    def validate(output, final):
+        result = {}
+        for item in output['sections']:
+            if item['key'] in source and item['key'] not in result:
+                result[item['key']] = to_korean_labels(_norm(item['text']))
+        if set(result) != set(source):
+            raise OutputInvalid('translated sections do not match')
+        for key, text in result.items():
+            if bool(source[key].strip()) != bool(text) or looks_like_instruction(text):
+                raise OutputInvalid(f'translation of {key} is empty or instruction-like')
+        return {'sections': [{'key': key, 'text': result[key]} for key in source]}
+    return llm.run('translate_report', data, validate=validate)

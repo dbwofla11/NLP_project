@@ -471,6 +471,33 @@ button[aria-current="page"] .tab-chat::after { background: #ebf1ff; }
 .busy-card > span:not(.loading-dots) { color: var(--muted); }
 [hidden] { display: none !important; }
 
+/* 언어 설정: 로그인 화면의 지구본 버튼과 메뉴, 마이페이지의 언어 화면 */
+.globe-icon { flex: none; }
+.language-picker { position: relative; flex: none; }
+.header .language-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 11px; border-radius: 22px; font-size: 13px; }
+.language-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 7;
+  display: grid;
+  width: 172px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+  box-shadow: 0 12px 30px #222e4b20;
+}
+.language-menu button, .language-options button { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.language-menu button { min-height: 44px; border: 0; font-size: 14px; }
+.language-menu button[aria-pressed="true"], .language-options button[aria-pressed="true"] { background: #f0f4fd; color: #2f4880; }
+.language-menu button[aria-pressed="true"]::after, .language-options button[aria-pressed="true"]::after { color: var(--blue); content: '✓'; }
+.language-options { display: grid; gap: 8px; }
+.language-options button { min-height: 52px; padding: 12px 16px; font-size: 15px; }
+.language-options button[aria-pressed="true"] { border-color: #c7d4f3; }
+.settings-list .language-row { justify-content: flex-start; gap: 10px; }
+.settings-list .language-row small { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 600; }
+
 @media (min-width: 540px) {
   body { padding: 28px 16px; }
   .app-shell { --app-frame-gap: 56px; min-height: calc(100svh - var(--app-frame-gap)); border: 1px solid var(--line); border-radius: 25px; box-shadow: 0 12px 44px #23324c15; }

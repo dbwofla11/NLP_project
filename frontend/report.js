@@ -1,37 +1,78 @@
 'use strict';
 
 // Export drafts live only in the open page. The source conversation stays intact.
+// 초안은 화면 언어로 만든다. 한국어가 아닌 초안은 사용자가 확인한 뒤 상담사에게 보낼 한국어본을 만들어
+// 다시 확인하고, 내보내는 노트는 언제나 한국어 제목과 한국어 글로 만든다.
 const reportEditor = (() => {
-  const sourceLabels = {event:'무슨 일이 있었나', feelings:'내가 느낀 점', unknowns:'아직 모르는 점', wishes:'내가 바라는 것'};
-  const headings = {
-    focus:'상담에서 이야기하고 싶은 점', events:'무슨 일이 있었나', experience:'그때의 내 생각·감정·행동',
-    unknowns:'아직 모르는 점', desired_support:'상담에서 받고 싶은 도움',
+  const sourceKeys = ['event', 'feelings', 'unknowns', 'wishes'];
+  const sectionKeys = ['focus', 'events', 'experience', 'unknowns', 'desired_support'];
+  const KOREAN_EXPORT = {
+    title: '상담 전 준비 노트',
+    fileName: '다온-상담-준비-노트.txt',
+    translated: '※ 영어로 작성하고 확인한 내용을 AI가 한국어로 옮겼어요. 표현이 원문과 다를 수 있어요.',
   };
-  let source, addition, includeAddition, note, approved, notice;
+  let source, addition, includeAddition, note, approved, notice, draftLanguage, korean, koreanApproved, koreanMode;
 
   function open(session) {
-    source = Object.fromEntries(Object.keys(sourceLabels).map(key => [key, session.summary?.[key] || '']));
+    source = Object.fromEntries(sourceKeys.map(key => [key, session.summary?.[key] || '']));
     addition = ''; includeAddition = false; note = null; approved = false; notice = '';
+    draftLanguage = null; korean = null; koreanApproved = false; koreanMode = null;
   }
 
-  function field(key, label, value) {
-    return `<label class="field">${escape(label)}<textarea rows="2" data-report-field="${escape(key)}">${escape(value)}</textarea></label>`;
+  const heading = (key, language) => key.startsWith('addition')
+    ? t('report.additionHeading', {}, language) : t('report.heading.' + key, {}, language);
+  const needsKorean = () => draftLanguage !== 'ko';
+
+  function field(key, label, value, attribute = 'data-report-field', extra = '') {
+    return `<label class="field">${escape(label)}<textarea rows="2" ${attribute}="${escape(key)}"${extra}>${escape(value)}</textarea></label>`;
+  }
+
+  function sourceContent() {
+    return `<div class="intro"><h2>${t('report.sourceTitle')}</h2><p>${t('report.sourceHint')}</p></div>
+      ${sourceKeys.map(key => field(key, t('report.source.' + key), source[key])).join('')}
+      <label class="report-check"><input type="checkbox" data-report-extra ${includeAddition ? 'checked' : ''}>${t('report.includeAddition')}</label>
+      <div id="report-addition" ${includeAddition ? '' : 'hidden'}>${field('addition', t('report.additionHeading'), addition)}</div>
+      <p class="hint">${config.aiMode === 'ai' ? t('report.aiHint') : t('report.demoHint')}</p>
+      ${i18n.lang() === 'ko' ? '' : `<p class="hint">${t('report.koreanNote')}</p>`}
+      ${button('report-generate', t('report.generate'), 'primary')}`;
+  }
+
+  function exportButtons(ready) {
+    return `<div class="action-row">${button('report-copy', t('report.copy'), 'secondary', ready ? '' : 'disabled')}
+      ${button('report-download', t('report.download'), 'primary', ready ? '' : 'disabled')}</div>`;
+  }
+
+  function draftContent() {
+    const foreign = needsKorean();
+    return `<div class="intro"><h2>${t('report.title')}</h2><p>${foreign ? t('report.draftHintForeign') : t('report.draftHint')}</p></div>
+      ${note.map((item, i) => field(String(i), heading(item.key), item.text)).join('')}
+      <label class="report-check"><input type="checkbox" data-report-confirm ${approved ? 'checked' : ''}>${foreign ? t('report.confirmDraft') : t('report.confirm')}</label>
+      <div class="actions">${foreign ? button('report-translate', t('report.makeKorean'), 'primary', approved ? '' : 'disabled') : exportButtons(approved)}
+        ${go('home', t('common.home'), 'text')}</div><p class="hint" role="status">${escape(notice)}</p>`;
+  }
+
+  // 상담사에게 갈 한국어본. 제목은 한국어로, 내가 쓴 글을 옆에 두고 뜻을 맞춰 볼 수 있게 한다.
+  function koreanContent() {
+    return `<div class="intro"><h2>${t('report.koreanTitle')}</h2><p>${t('report.koreanHint')}</p>
+      ${koreanMode === 'demo' ? `<p class="hint report-notice" role="note">${t('report.demoNotTranslated')}</p>` : ''}</div>
+      ${korean.map((item, i) => `<div class="report-korean">${field(String(i), heading(item.key, 'ko'), item.text, 'data-report-korean', ' lang="ko"')}
+        <p class="hint report-original"><span>${t('report.original')}</span>${escape(item.original)}</p></div>`).join('')}
+      <label class="report-check"><input type="checkbox" data-report-korean-confirm ${koreanApproved ? 'checked' : ''}>${t('report.confirmKorean')}</label>
+      <div class="actions">${exportButtons(koreanApproved)}
+        ${button('report-edit-draft', t('report.backToDraft'), 'secondary')}
+        ${go('home', t('common.home'), 'text')}</div><p class="hint" role="status">${escape(notice)}</p>`;
   }
 
   function content() {
-    if (!note) return `<div class="intro"><h2>상담에서 나눌 이야기</h2>
-      <p>확인한 상황 요약에서 포함할 내용만 남겨 주세요. 실명과 회사명은 관계명으로 바꾸고 연락처와 장소는 지워 주세요.</p></div>
-      ${Object.entries(sourceLabels).map(([k, label]) => field(k,label,source[k])).join('')}
-      <label class="report-check"><input type="checkbox" data-report-extra ${includeAddition ? 'checked' : ''}>직접 덧붙일 내용 포함</label>
-      <div id="report-addition" ${includeAddition ? '' : 'hidden'}>${field('addition','직접 덧붙일 말',addition)}</div>
-      <p class="hint">${config.aiMode === 'ai' ? '선택한 내용만 AI에 보내 초안을 만들어요.' : '확인한 내용으로 초안을 만들어요.'}</p>
-      ${button('report-generate','이 내용으로 초안 만들기','primary')}`;
-    return `<div class="intro"><h2>상담 전 준비 노트</h2><p>상담사에게 보여줄 문장을 직접 고쳐 주세요. 비워 둔 항목은 내보낼 때 빠져요.</p></div>
-      ${note.map((item, i) => field(String(i),item.heading,item.text)).join('')}
-      <label class="report-check"><input type="checkbox" data-report-confirm ${approved ? 'checked' : ''}>내보낼 내용을 확인했어요</label>
-      <div class="actions"><div class="action-row">${button('report-copy','복사하기','secondary',approved ? '' : 'disabled')}
-        ${button('report-download','텍스트 내려받기','primary',approved ? '' : 'disabled')}</div>
-        ${go('home','홈 화면 가기','text')}</div><p class="hint" role="status">${escape(notice)}</p>`;
+    return !note ? sourceContent() : korean ? koreanContent() : draftContent();
+  }
+
+  function clearStatus(confirmAttribute) {
+    notice = '';
+    const box = app.querySelector(`[${confirmAttribute}]`);
+    if (box) box.checked = false;
+    const status = app.querySelector('.screen p[role="status"]');
+    if (status) status.textContent = '';
   }
 
   function input(node) {
@@ -40,46 +81,75 @@ const reportEditor = (() => {
       document.getElementById('report-addition').hidden = !includeAddition;
     } else if (node.hasAttribute('data-report-confirm')) {
       approved = node.checked;
+    } else if (node.hasAttribute('data-report-korean-confirm')) {
+      koreanApproved = node.checked;
+    } else if (node.hasAttribute('data-report-korean')) {
+      korean[Number(node.dataset.reportKorean)].text = node.value;
+      koreanApproved = false;
+      clearStatus('data-report-korean-confirm');
     } else if (node.hasAttribute('data-report-field')) {
       const key = node.dataset.reportField;
       if (note) {
         note[Number(key)].text = node.value;
-        approved = false; notice = '';
-        app.querySelector('[data-report-confirm]').checked = false;
-        app.querySelector('.screen p[role="status"]').textContent = '';
+        approved = false;
+        clearStatus('data-report-confirm');
       } else if (key === 'addition') addition = node.value;
       else source[key] = node.value;
     }
-    app.querySelectorAll('[data-action="report-copy"],[data-action="report-download"]').forEach(b => b.disabled = !approved);
+    const ready = korean ? koreanApproved : approved;
+    app.querySelectorAll('[data-action="report-copy"],[data-action="report-download"]').forEach(b => b.disabled = !ready);
+    app.querySelectorAll('[data-action="report-translate"]').forEach(b => b.disabled = !approved);
+  }
+
+  // 내보내는 노트는 한국어 제목을 쓴다. 한국어본이 있으면 그 글을, 한국어 초안이면 초안을 그대로 쓴다.
+  function exportText() {
+    const items = (korean || note).filter(item => item.text.trim());
+    if (!items.length) throw new Error(t('report.emptyExport'));
+    const title = korean && koreanMode === 'ai' ? `${KOREAN_EXPORT.title}\n${KOREAN_EXPORT.translated}` : KOREAN_EXPORT.title;
+    return title + '\n\n' + items.map(item => heading(item.key, 'ko') + '\n' + item.text.trim()).join('\n\n');
   }
 
   async function act(action, session) {
     if (action === 'report-generate') {
       const data = await api('/sessions/' + encodeURIComponent(session.sessionId) + '/counselor-report', {
         confirmed:true, approved_summary:source,
-        approved_additions:includeAddition ? [{heading:'직접 덧붙일 말',text:addition}] : []
+        approved_additions:includeAddition ? [{heading:t('report.additionHeading'), text:addition}] : []
       });
       const sections = {...data, experience:[...data.thoughts, ...data.emotions, ...data.behaviors]};
-      note = Object.entries(headings).map(([key,heading]) => ({heading,
-        text:key === 'focus' ? sections.focus || '' : sections[key].join('\n')}));
-      note.push(...data.additions);
-      approved = false;
+      note = sectionKeys.map(key => ({key, text:key === 'focus' ? sections.focus || '' : sections[key].join('\n')}));
+      note.push(...data.additions.map((item, i) => ({key:`addition_${i}`, text:item.text})));
+      draftLanguage = i18n.lang(); approved = false; korean = null; notice = '';
       return;
     }
-    if (!approved || !note) return;
-    const filled = note.filter(item => item.text.trim());
-    if (!filled.length) throw new Error('내보낼 내용을 하나 이상 적어 주세요.');
-    const text = '상담 전 준비 노트\n\n' + filled.map(item => item.heading + '\n' + item.text.trim()).join('\n\n');
+    if (action === 'report-translate') {
+      if (!approved || !note) return;
+      const filled = note.filter(item => item.text.trim());
+      if (!filled.length) throw new Error(t('report.emptyExport'));
+      const data = await api('/sessions/' + encodeURIComponent(session.sessionId) + '/counselor-report/korean', {
+        confirmed:true, sections:filled.map(({key, text}) => ({key, text}))
+      });
+      const translated = Object.fromEntries(data.sections.map(item => [item.key, item.text]));
+      korean = filled.map(item => ({key:item.key, text:translated[item.key] ?? '', original:item.text}));
+      koreanMode = data.mode; koreanApproved = false; notice = '';
+      return;
+    }
+    if (action === 'report-edit-draft') {
+      korean = null; koreanApproved = false; approved = false; notice = '';
+      return;
+    }
+    const ready = korean ? koreanApproved : approved && !needsKorean();
+    if (!note || !ready) return;
+    const text = exportText();
     if (action === 'report-copy') {
       try { await navigator.clipboard.writeText(text); }
-      catch { throw new Error('복사 권한을 확인하거나 텍스트 내려받기를 이용해 주세요.'); }
-      notice = '준비 노트를 복사했어요.';
+      catch { throw new Error(t('report.copyFailed')); }
+      notice = t('report.copied');
     } else if (action === 'report-download') {
       const url = URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'}));
       const link = document.createElement('a');
-      link.href = url; link.download = '다온-상담-준비-노트.txt'; link.click();
+      link.href = url; link.download = KOREAN_EXPORT.fileName; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notice = '준비 노트를 파일로 내보냈어요.';
+      notice = t('report.downloaded');
     }
   }
   return {open, content, input, act};

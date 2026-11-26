@@ -61,3 +61,8 @@
 .report-check { display: flex; align-items: center; gap: 8px; }
 .report-check input { width: auto; min-height: 18px; }
 .report-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 상담사에게 보낼 한국어본: 한국어 칸 아래에 내가 쓴 글을 함께 보여 준다 */
+.report-korean { display: grid; gap: 6px; }
+.report-original { margin: 0; padding: 8px 10px; border-radius: 10px; background: #f1f4fa; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-original span { display: block; margin-bottom: 2px; font-weight: 700; }
+.report-notice { padding: 8px 10px; border-radius: 10px; background: #fff4e3; color: #6d4510; }

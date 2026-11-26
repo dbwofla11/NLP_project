@@ -44,5 +44,17 @@
     <p>연결 상태를 확인한 뒤 다시 열어 주세요.</p>
     <a href="/">다시 열기</a>
   </main>
+  <script>
+    // 이 페이지만 캐시에 남으므로 언어 문구를 안에 둔다(앱의 언어 설정: localStorage 'daon.language').
+    try {
+      if (localStorage.getItem('daon.language') === 'en') {
+        document.documentElement.lang = 'en';
+        document.title = 'Connection check · Daon AI';
+        document.querySelector('h1').textContent = "Can't connect to Daon AI";
+        document.querySelector('p').textContent = 'Check your connection, then open the app again.';
+        document.querySelector('a').textContent = 'Open again';
+      }
+    } catch { /* storage blocked: keep Korean */ }
+  </script>
 </body>
 </html>

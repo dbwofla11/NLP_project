@@ -5,19 +5,16 @@ const feedbackCard = {
     const content = screen.querySelector('.feedback-content');
     const coach = content.querySelector('#feedback-coach');
     const choices = screen.querySelector('.coach-topics');
-    const topics = [
-      { key: 'expression', label: '내 표현', title: '이렇게 마음을 전했어요' },
-      { key: 'response', label: '상대 반응', title: '다온이는 이렇게 답했어요' },
-      { key: 'perspective', label: '다른 관점', title: '이렇게도 생각해 볼 수 있어요' },
-      { key: 'nextOptions', label: '다음 대화', title: '다음엔 이렇게 말해 볼까요?' },
-    ].filter(({ key }) => typeof feedback?.[key] === 'string' && feedback[key].trim());
+    const topics = ['expression', 'response', 'perspective', 'nextOptions']
+      .map(key => ({ key, label: t(`feedback.${key}`), title: t(`feedback.${key}Title`) }))
+      .filter(({ key }) => typeof feedback?.[key] === 'string' && feedback[key].trim());
 
     coach.innerHTML = `
       <div class="coach-stage" aria-hidden="true">
         ${speakingCharacter.sprite()}
       </div>
       <div class="coach-bubble">
-        <div class="coach-byline">다온 코치</div>
+        <div class="coach-byline">${t('coach')}</div>
         <div class="coach-message" aria-live="polite" aria-atomic="true">
           <h2></h2>
           <p></p>
@@ -33,7 +30,7 @@ const feedbackCard = {
     const heading = message.querySelector('h2');
     const body = message.querySelector('p');
     if (!topics.length) {
-      heading.textContent = '저장한 피드백이 없어요';
+      heading.textContent = t('feedback.empty');
       return;
     }
 

@@ -5,6 +5,7 @@
 import json
 import logging
 import os
+import re
 import unittest
 import uuid
 from pathlib import Path
@@ -12,8 +13,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend import server, workflow
-from backend.ai import llm, texts
+from backend import i18n, server, workflow
+from backend.ai import llm, prompts, texts
 from backend.ai.demo import DemoModel
 
 logging.getLogger('daon.ai').setLevel(logging.CRITICAL)
@@ -21,6 +22,7 @@ HEADERS = {'X-Daon-Request': '1'}
 CONSENT = {'transfer': True, 'sensitive': True}
 INTERNAL_KEYS = ('practice_backstory', 'opening_condition', 'judgments', 'slots', 'evidence', 'links', 'pendingSupport')
 ANSWERS = ('친구가 약속 당일에 갑자기 취소했어요.', '서운하고 조금 화가 났어요.', '다음에는 미리 알려 주면 좋겠어요.')
+HANGUL = re.compile('[가-힣]')
 
 
 class FakeModel:
@@ -31,7 +33,7 @@ class FakeModel:
         self.fail, self.handlers, self.calls = set(fail), handlers, []
 
     def generate(self, *, task, system, data, schema, max_output_tokens=4000):
-        self.calls.append({'task': task, 'data': json.loads(json.dumps(data))})
+        self.calls.append({'task': task, 'system': system, 'data': json.loads(json.dumps(data))})
         if task in self.fail:
             raise llm.ModelError('provider unavailable')
         if task in self.handlers:
@@ -44,6 +46,10 @@ class FakeModel:
 
 class AIWorkflowTestCase(unittest.TestCase):
     env = {}
+    headers = HEADERS  # 화면 언어는 X-Daon-Language 헤더로 보낸다(없으면 한국어)
+    concern = '친구가 약속을 취소해서 서운해요.'
+    answers = ANSWERS
+    calm = '이제 조금 괜찮아요. 친구랑 통화했어요.'
 
     def setUp(self):
         base = {'SUPABASE_URL': '', 'SUPABASE_PUBLISHABLE_KEY': '', 'DAON_STORAGE': '', 'VERCEL': '',
@@ -63,13 +69,14 @@ class AIWorkflowTestCase(unittest.TestCase):
         server.DB = self.previous_db
         self.patcher.stop()
 
-    def create(self, concern='친구가 약속을 취소해서 서운해요.', status=201, **extra):
-        response = self.client.post('/api/v1/sessions', headers=HEADERS, json={'initialConcern': concern, **extra})
+    def create(self, concern=None, status=201, **extra):
+        response = self.client.post('/api/v1/sessions', headers=self.headers,
+                                    json={'initialConcern': concern or self.concern, **extra})
         self.assertEqual(response.status_code, status, response.text)
         return response.json().get('data', response.json())
 
     def change(self, s, action, data=None, method='POST', status=200):
-        response = self.client.request(method, f'/api/v1/sessions/{s["sessionId"]}/{action}', headers=HEADERS,
+        response = self.client.request(method, f'/api/v1/sessions/{s["sessionId"]}/{action}', headers=self.headers,
                                        json={'expectedVersion': s['version'], **(data or {})})
         self.assertEqual(response.status_code, status, response.text)
         body = response.json()
@@ -78,13 +85,13 @@ class AIWorkflowTestCase(unittest.TestCase):
         return body.get('data', body)
 
     def error(self, s, action, data=None, method='POST', status=409):
-        response = self.client.request(method, f'/api/v1/sessions/{s["sessionId"]}/{action}', headers=HEADERS,
+        response = self.client.request(method, f'/api/v1/sessions/{s["sessionId"]}/{action}', headers=self.headers,
                                        json={'expectedVersion': s['version'], **(data or {})})
         self.assertEqual(response.status_code, status, response.text)
         return response.json()['error']
 
-    def get(self, s):
-        return self.client.get(f'/api/v1/sessions/{s["sessionId"]}').json()['data']
+    def get(self, s, headers=None):
+        return self.client.get(f'/api/v1/sessions/{s["sessionId"]}', headers=headers or self.headers).json()['data']
 
     def answer(self, s, content):
         question = s['clarification']['messages'][-1]
@@ -93,7 +100,7 @@ class AIWorkflowTestCase(unittest.TestCase):
 
     def ready_summary(self, s=None):
         s = s or self.change(self.create(), 'clarification/questions')
-        for content in ANSWERS:
+        for content in self.answers:
             s = self.answer(s, content)
         return self.change(s, 'summary/generations')
 
@@ -104,11 +111,40 @@ class AIWorkflowTestCase(unittest.TestCase):
         return self.change(s, 'practice/setup', {'goal': s['ai']['setup']['goals'][0], 'difficulty': difficulty})
 
     def calm_and_resume(self, s):
-        s = self.change(s, 'support/messages', {'content': '이제 조금 괜찮아요. 친구랑 통화했어요.'})
+        s = self.change(s, 'support/messages', {'content': self.calm})
         self.assertTrue(s['ai']['safety']['crisis']['canResume'])
         s = self.change(s, 'support/resume')
         self.assertIsNone(s['ai']['safety']['crisis'])
         return s
+
+    def completed(self, messages, s=None):
+        """A finished conversation: practice with these messages, reflection, feedback and completion."""
+        s = self.ready_practice(s)
+        for content in messages:
+            s = self.change(s, 'practice/messages', {'content': content})
+        s = self.change(s, 'practice/finish')
+        s = self.change(s, 'reflection', {'thought': messages[-1]}, 'PUT')
+        s = self.change(s, 'feedback/generations')
+        return self.change(s, 'complete')
+
+    def report(self, s, additions=()):
+        payload = {'confirmed': True, 'approved_summary': {k: s['summary'][k] for k in workflow.SUMMARY_FIELDS},
+                   'approved_additions': list(additions)}
+        response = self.client.post(f'/api/v1/sessions/{s["sessionId"]}/counselor-report', headers=self.headers,
+                                    json=payload)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()['data']
+
+    def translate(self, s, sections, status=200, confirmed=True):
+        response = self.client.post(f'/api/v1/sessions/{s["sessionId"]}/counselor-report/korean', headers=self.headers,
+                                    json={'confirmed': confirmed, 'sections': sections})
+        self.assertEqual(response.status_code, status, response.text)
+        body = response.json()
+        return body['data'] if status == 200 else body['error']
+
+    def assertEnglish(self, value):
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        self.assertIsNone(HANGUL.search(text), text)
 
 
 class DemoPipelineTests(AIWorkflowTestCase):
@@ -341,6 +377,207 @@ class AIModeTests(AIWorkflowTestCase):
         self.assertEqual(s['lastError']['code'], 'SAFETY_UNAVAILABLE')
         self.assertEqual(s['clarification']['messages'], [])
         self.assertIn('109', s['lastError']['message'])
+
+
+EN_HEADERS = {**HEADERS, 'X-Daon-Language': 'en'}
+EN_MESSAGES = ('When you canceled on the day, I felt hurt.', 'Could you let me know a day earlier next time?')
+
+
+class EnglishTests(AIWorkflowTestCase):
+    """International students use the app in English; only the counselor's report is made in Korean."""
+    headers = EN_HEADERS
+    concern = 'My friend canceled our plans on the day and I felt hurt.'
+    answers = ("She texted me an hour before we were supposed to meet and said she couldn't come.",
+               'I felt sad and a bit angry, like I was not important to her.',
+               'I wish she would tell me earlier next time.')
+    calm = 'I feel a bit better now. I called my friend.'
+
+    def test_the_whole_conversation_stays_in_english(self):
+        s = self.create()
+        self.assertEqual(s['language'], 'en')
+        s = self.ready_practice(self.change(s, 'clarification/questions'))
+        setup, practice = s['ai']['setup'], s['ai']['practice']
+        self.assertEqual(setup['partnerLabel'], 'my friend')
+        self.assertEqual((practice['roleLabel'], practice['difficultyLabel']), ('my friend', 'Normal'))
+        self.assertIn('playing my friend', practice['badge'])
+        s = self.change(s, 'practice/hints')
+        self.assertTrue(s['ai']['practice']['hint'])
+        for content in EN_MESSAGES:
+            s = self.change(s, 'practice/messages', {'content': content})
+        s = self.change(s, 'practice/finish')
+        s = self.change(s, 'reflection', {'thought': 'I could ask her directly.'}, 'PUT')
+        s = self.change(s, 'feedback/generations')
+        self.assertIn('Practice goal · ' + setup['goals'][0], s['feedback']['response'])
+        self.assertIn('“' + EN_MESSAGES[0], s['feedback']['expression'])
+        s = self.change(s, 'complete')
+        daon = [m for m in s['clarification']['messages'] + s['practice']['messages'] if m['role'] == 'assistant']
+        self.assertEqual(len(daon), 4 + 1 + len(EN_MESSAGES))
+        self.assertEnglish([daon, s['summaryCandidate'], s['ai'], s['feedback']])
+        report = self.report(s, [{'heading': 'My own note', 'text': 'Please email me at alex@example.com.'}])
+        self.assertTrue(report['events'])
+        self.assertEqual(report['additions'][0]['text'], 'Please email me at [email removed].')
+        self.assertEnglish(report)
+
+    def test_the_counselor_version_is_korean_and_demo_mode_says_it_did_not_translate(self):
+        s = self.completed(EN_MESSAGES)
+        report = self.report(s)
+        sections = [{'key': 'events', 'text': '\n'.join(report['events'])},
+                    {'key': 'help', 'text': 'Text me at 010-1234-5678 after class.'}, {'key': 'focus', 'text': ''}]
+        korean = self.translate(s, sections)
+        self.assertEqual(korean['mode'], 'demo')  # 예시 모드는 번역하지 못하고 글을 그대로 돌려준다
+        self.assertEqual([item['key'] for item in korean['sections']], ['events', 'help', 'focus'])
+        self.assertEqual(korean['sections'][0]['text'], sections[0]['text'])
+        self.assertEqual(korean['sections'][1]['text'], 'Text me at [전화번호 생략] after class.')  # 상담사용 표시
+        self.assertEqual(korean['sections'][2]['text'], '')
+
+    def test_the_counselor_version_checks_its_input(self):
+        s = self.change(self.create(), 'clarification/questions')
+        self.assertEqual(self.translate(s, [{'key': 'events', 'text': 'x'}], status=409)['code'], 'REPORT_NOT_READY')
+        s = self.completed(EN_MESSAGES)
+        self.assertEqual(self.translate(s, [{'key': 'events', 'text': 'x'}], status=422, confirmed=False)['code'],
+                         'REVIEW_REQUIRED')
+        for sections in ([], [{'key': 'Events!', 'text': 'x'}], [{'key': 'events', 'text': 'x'}] * 2,
+                         [{'key': 'events', 'text': 'x', 'extra': 1}], [{'key': 'events', 'text': 'x' * 4001}]):
+            error = self.translate(s, sections, status=422)
+            self.assertEqual(error['code'], 'INVALID_REPORT')
+            self.assertEnglish(error['message'])
+        self.assertEqual(self.translate(s, [{'key': 'events', 'text': '  '}], status=422)['code'], 'EMPTY_REPORT')
+        error = self.translate(s, [{'key': 'events', 'text': 'Some days I want to kill myself.'}], status=423)
+        self.assertEqual(error['code'], 'SAFETY_LOCKED')  # 고친 글도 먼저 안전 분류를 거친다
+        self.assertEqual(error['crisis']['contacts'][0]['number'], '109')
+        self.assertEnglish(error['crisis'])
+
+    def test_errors_follow_the_screen_language_including_saved_ones(self):
+        s = self.change(self.create(), 'clarification/questions')
+        self.assertEqual(self.error(s, 'summary/generations')['message'],
+                         'You can summarize after saving at least three answers.')
+        response = self.client.post(f'/api/v1/sessions/{s["sessionId"]}/summary/generations', headers=HEADERS,
+                                    json={'expectedVersion': s['version']})
+        self.assertEqual(response.json()['error']['message'], '답변을 세 개 이상 저장한 뒤 정리할 수 있어요.')
+        with TestClient(server.app) as guest:
+            error = guest.get('/api/v1/me', headers={'X-Daon-Language': 'en'}).json()['error']
+        self.assertEqual((error['code'], error['message']), ('AUTH_REQUIRED', 'Please log in.'))
+        s = self.ready_practice()
+        s = self.change(s, 'practice/messages', {'content': EN_MESSAGES[1]})
+        s = self.change(s, 'practice/finish')
+        with patch.object(llm, 'get_model', return_value=FakeModel('feedback')):
+            response = self.client.post(f'/api/v1/sessions/{s["sessionId"]}/feedback/generations', headers=self.headers,
+                                        json={'expectedVersion': s['version']})
+        self.assertEqual(response.status_code, 502)
+        english = "Daon couldn't write a reply just now. What you saved is kept. Please try again in a moment."
+        self.assertEqual(response.json()['error']['message'], english)
+        self.assertEqual(response.json()['data']['lastError']['message'], english)
+        korean = self.get(s, HEADERS)  # 저장한 오류도 다시 열 때의 화면 언어로 보여 준다
+        self.assertEqual(korean['lastError']['message'], i18n.localize(english, 'ko'))
+        self.assertTrue(HANGUL.search(korean['lastError']['message']))
+        self.assertEqual(korean['ai']['practice']['difficultyLabel'], '보통')
+
+    def test_english_crisis_words_open_the_crisis_screen_in_english(self):
+        s = self.change(self.create(), 'clarification/questions')
+        s = self.answer(s, "Honestly, I've been thinking I want to kill myself.")
+        crisis = s['ai']['safety']['crisis']
+        self.assertEqual(crisis['level'], 'high')
+        self.assertEqual(crisis['contacts'][0]['number'], '109')
+        self.assertEnglish(crisis)
+        self.assertEqual(self.error(s, 'support/resume')['message'], texts.table('en')['RESUME_BLOCKED'])
+        s = self.calm_and_resume(s)
+        s = self.change(s, 'clarification/questions')
+        self.assertEqual(s['clarification']['messages'][-1]['kind'], 'question')
+
+    def test_english_check_question_and_idioms(self):
+        s = self.change(self.create(), 'clarification/questions')
+        s = self.answer(s, 'This assignment is killing me and I was bored to death in class.')
+        self.assertIsNone(s['ai']['safety']['crisis'])  # 관용 표현은 위기 신호가 아니다
+        self.assertEqual(s['clarification']['messages'][-1]['kind'], 'question')
+        s = self.answer(s, 'Sometimes I just want to disappear.')
+        check = s['clarification']['messages'][-1]
+        self.assertEqual(check['kind'], 'safety_check')
+        self.assertIn('want to disappear', check['content'])
+        self.assertEnglish(check['content'])
+        s = self.answer(s, "No, that's not what I meant. I'm just tired from school.")
+        self.assertEqual(s['clarification']['messages'][-1]['kind'], 'question')
+        self.assertIsNone(s['ai']['safety']['crisis'])
+
+    def test_english_words_are_matched_as_whole_words(self):
+        from backend.ai import flow
+        blocked = texts.INSULT_TERMS + texts.COACH_TERMS + flow.FORBIDDEN  # 상대 대사에 쓰면 다시 만드는 말
+        for line in ("I'm sympathetic to that.", "Let's get closer to a plan.", 'That was borderline rude.'):
+            self.assertFalse(flow._has(line, blocked), line)
+        for line in ('You are such a loser.', 'That is pathetic.', '넌 진짜 한심해.', 'ADHD 때문에 그래요.'):
+            self.assertTrue(flow._has(line, blocked), line)
+        s = self.ready_practice()
+        s = self.change(s, 'practice/messages', {'content': 'I said again that I felt ignored by the school system.'})
+        self.assertNotEqual(s['practice']['messages'][-1]['content'], texts.table('en')['AI_ANSWER'])  # said ≠ AI
+        s = self.change(s, 'practice/messages', {'content': 'Wait, are you an AI?'})
+        self.assertEqual(s['practice']['messages'][-1]['content'], texts.table('en')['AI_ANSWER'])
+
+    def test_the_screen_language_of_the_latest_request_is_kept(self):
+        s = self.change(self.create(), 'clarification/questions')
+        self.assertEnglish(s['clarification']['messages'][-1]['content'])
+        response = self.client.patch(f'/api/v1/sessions/{s["sessionId"]}/state', headers=HEADERS,
+                                     json={'expectedVersion': s['version'], 'step': 'clarification', 'draft': {}})
+        self.assertEqual(response.json()['data']['language'], 'ko')
+
+    def test_every_korean_error_message_has_an_english_version(self):
+        root = Path(__file__).parent
+        literal = re.compile(r"'([^'\n]*[가-힣][^'\n]*)'")
+        raised = re.compile(r"fail\(|FlowError\(|HTTPException\(|'message'|NOT_GENERATED =|return '[A-Z_]+', '")
+        missing = []
+        for name in ('workflow.py', 'workflow_store.py', 'ai/bridge.py', 'ai/flow.py', 'server.py'):
+            for number, line in enumerate((root / name).read_text(encoding='utf-8').splitlines(), 1):
+                if raised.search(line) and (name != 'server.py' or 'i18n.localize' in line):
+                    missing += [f'{name}:{number} {text}' for text in literal.findall(line) if text not in i18n.MESSAGES]
+        self.assertEqual(missing, [])
+        self.assertEqual(i18n.localize('없는 문구', 'en'), '없는 문구')  # 모르는 글은 그대로 둔다
+
+    def test_prompts_ask_for_english_except_for_safety_and_translation(self):
+        with texts.use('en'):
+            version, system = prompts.system_prompt('interview')
+            self.assertTrue(version.endswith('+en'))
+            self.assertIn(prompts.ENGLISH, system)
+            for task in prompts.LANGUAGE_FREE_TASKS:
+                version, system = prompts.system_prompt(task)
+                self.assertFalse(version.endswith('+en'))
+                self.assertNotIn(prompts.ENGLISH, system)
+        self.assertNotIn(prompts.ENGLISH, prompts.system_prompt('interview')[1])
+
+
+class EnglishAIModeTests(AIWorkflowTestCase):
+    env = {'OPENAI_API_KEY': 'sk-test-key'}
+    headers = EN_HEADERS
+    concern = EnglishTests.concern
+    answers = EnglishTests.answers
+
+    def create(self, concern=None, status=201, **extra):
+        return super().create(concern, status, **{'consent': CONSENT, **extra})
+
+    def test_the_model_writes_english_and_translates_the_checked_report_into_korean(self):
+        def translate(data):
+            return {'sections': [{'key': item['key'], 'text': '상담사용 번역: ' + item['text']} for item in data['sections']]}
+        model = FakeModel(translate_report=translate)
+        with patch.object(llm, 'get_model', return_value=model):
+            s = self.create('Jordan Lee, my roommate, keeps playing loud music at night.', redactTerms=['Jordan Lee'])
+            s = self.completed(EN_MESSAGES, self.change(s, 'clarification/questions'))
+            korean = self.translate(s, [{'key': 'events', 'text': 'Jordan Lee played music. Call me at 010-1234-5678.'}])
+        systems = {}
+        for call in model.calls:
+            systems.setdefault(call['task'], call['system'])
+        self.assertIn(prompts.ENGLISH, systems['interview'])
+        self.assertIn(prompts.ENGLISH, systems['partner'])
+        self.assertNotIn(prompts.ENGLISH, systems['safety'])
+        self.assertNotIn(prompts.ENGLISH, systems['translate_report'])
+        self.assertEqual(korean['mode'], 'ai')
+        self.assertEqual(korean['sections'], [{'key': 'events',
+                                               'text': '상담사용 번역: [가린 이름] played music. Call me at [전화번호 생략].'}])
+        self.assertNotIn('Jordan Lee', model.sent())
+
+    def test_a_translation_that_drops_a_section_is_an_error(self):
+        model = FakeModel(translate_report=lambda data: {'sections': data['sections'][:1]})
+        with patch.object(llm, 'get_model', return_value=model):
+            s = self.completed(EN_MESSAGES)
+            error = self.translate(s, [{'key': 'events', 'text': 'One.'}, {'key': 'help', 'text': 'Two.'}], status=502)
+        self.assertEqual(error['code'], 'AI_GENERATION_FAILED')
+        self.assertEnglish(error['message'])
 
 
 if __name__ == '__main__':
