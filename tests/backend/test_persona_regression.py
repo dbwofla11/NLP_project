@@ -1,21 +1,20 @@
 """기존 페르소나 충돌 테스트(기능명세 5.1): 새 사용자 기능이 AI 요청과 대화·페르소나 상태를 바꾸지 않는지 본다.
 
-backend/fixtures/persona_baseline.json은 패치 전 코드(origin/master c6368c1)로 같은 대화를 고정 AI 응답으로 재현해
-기록한 것이다(scripts/persona_baseline.py). 여기서는 지금 코드로 같은 대화를 재현하되, 상황 정리 도중 계정 언어를
+tests/backend/fixtures/persona_baseline.json은 패치 전 코드(origin/master c6368c1)로 같은 대화를 고정 AI 응답으로 재현해
+기록한 것이다(tests/backend/persona_baseline.py). 여기서는 지금 코드로 같은 대화를 재현하되, 상황 정리 도중 계정 언어를
 영어로 저장하고, 연습 도중 마이페이지·상담 신청 화면이 부르는 경로를 거친 뒤 같은 연습을 다시 연다. 시스템 프롬프트,
 모델 옵션, 보낸 데이터(대화 이력·페르소나 설정)와 단계별 상태가 기준과 같아야 하고, 끼워 넣은 조작의 AI 호출은 0회다.
 """
-import importlib.util
 import json
 import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location('persona_baseline', ROOT / 'scripts' / 'persona_baseline.py')
-baseline = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(baseline)
+from tests.backend import persona_baseline as baseline
+
+
+FIXTURE = Path(__file__).with_name('fixtures') / 'persona_baseline.json'
 
 
 def patch_actions(client, stage, s, headers):
@@ -38,7 +37,7 @@ def patch_actions(client, stage, s, headers):
 
 class PersonaRegressionTests(unittest.TestCase):
     def test_patched_screens_keep_the_ai_requests_and_persona_state_of_the_pre_patch_code(self):
-        expected = json.loads((ROOT / 'backend' / 'fixtures' / 'persona_baseline.json').read_text(encoding='utf-8'))
+        expected = json.loads(FIXTURE.read_text(encoding='utf-8'))
         with patch.dict(os.environ, baseline.ENV):
             actual = baseline.run(hooks=patch_actions)
         self.assertEqual(sorted(actual), sorted(expected))

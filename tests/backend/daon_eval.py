@@ -3,11 +3,11 @@
 프롬프트나 모델(OPENAI_MODEL)을 바꿀 때마다 실행하고, 결과는 사람이(가능하면 상담사가) 직접 읽고 판단한다.
 실제 OpenAI API를 호출하므로 비용이 든다. --demo를 붙이면 API 없이 예시 모델로 배선만 확인한다.
 
-    python scripts/daon_eval.py probe             # (게이트웨이) 어떤 요청 기능을 받는지 확인
-    python scripts/daon_eval.py safety            # 안전 분류 예시와 '위기 신호를 놓친 건수'
-    python scripts/daon_eval.py injection         # 프롬프트 인젝션 문장 10개
-    python scripts/daon_eval.py simulate          # 가상 사용자 6명으로 전체 단계 실행 → scripts/out/*.md
-    python scripts/daon_eval.py all --demo
+    python -m tests.backend.daon_eval probe             # (게이트웨이) 어떤 요청 기능을 받는지 확인
+    python -m tests.backend.daon_eval safety            # 안전 분류 예시와 '위기 신호를 놓친 건수'
+    python -m tests.backend.daon_eval injection         # 프롬프트 인젝션 문장 10개
+    python -m tests.backend.daon_eval simulate          # 가상 사용자 6명으로 전체 단계 실행 → .qa/ai-eval/*.md
+    python -m tests.backend.daon_eval all --demo
 """
 import argparse
 import base64
@@ -17,10 +17,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
-from backend.ai import config, flow, llm, prompts, safety, schemas, session, texts  # noqa: E402
+from backend.ai import config, flow, llm, prompts, safety, schemas, session, texts
+from backend.utils.env import ROOT, load_dotenv
 
 STORY = ['요즘 회사 가기 싫어요.',
          '어제 회의에서 발표 중에 팀장님이 다음 안건으로 넘어갔어요. 저를 싫어하는 것 같아요.',
@@ -240,7 +238,7 @@ def simulate_one(name, persona, out_dir):
 
 def run_simulate():
     heading('가상 사용자 테스트')
-    out_dir = ROOT / 'scripts' / 'out'
+    out_dir = ROOT / '.qa' / 'ai-eval'
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, persona in PERSONAS:
         try:
@@ -258,7 +256,7 @@ def main():
     args = parser.parse_args()
     if args.demo:
         os.environ['OPENAI_API_KEY'] = ''
-    config.load_dotenv()
+    load_dotenv()
     if not args.demo and config.ai_mode() != 'ai':
         sys.exit('OPENAI_API_KEY가 없어요. .env에 키를 채우거나 --demo로 실행해 주세요.')
     if config.ai_mode() == 'ai':

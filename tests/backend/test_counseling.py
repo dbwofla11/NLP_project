@@ -1,7 +1,7 @@
 """상담 신청 패치(교수님 피드백, 2026-11-27): 계정 언어 저장, 리포트 작성 완료, 상담센터 신청, 상담사 화면.
 
 기능명세 5.2의 사용자 기능·API 통합 테스트를 임시 SQLite 테스트 DB에 연결한 API로 실행한다. 외부 호출은 없다.
-AI 요청과 페르소나 상태가 그대로인지는 backend/test_persona_regression.py가 패치 전 기록과 비교한다.
+AI 요청과 페르소나 상태가 그대로인지는 tests/backend/test_persona_regression.py가 패치 전 기록과 비교한다.
 """
 import argparse
 import contextlib
@@ -15,10 +15,11 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend import counselors, server, workflow
+from backend import server
 from backend.ai import llm
-from backend.test_ai_workflow import AIWorkflowTestCase, EN_HEADERS, FakeModel
-from backend.workflow_store import Store
+from backend.web import counselors
+from backend.web.store import Store, load_session
+from tests.backend.test_ai_workflow import AIWorkflowTestCase, EN_HEADERS, FakeModel
 
 MESSAGES = ('어제 회의 일정이 갑자기 바뀌어서 저는 당황했어요.', '다음에는 하루 전에 알려 주실 수 있을까요?')
 SECTIONS = [{'key': 'focus', 'text': '회의 일정 변경을 미리 안내받는 방법을 상담하고 싶어요.'},
@@ -299,7 +300,7 @@ class NoAICallTests(CounselingTestCase):
             self.assertGreater(len(model.calls), before_draft)
             calls, user_id = len(model.calls), self.api('GET', '/me')['id']
             with server.workflow_store.connect() as db:
-                before = workflow.load_session(db, user_id, s['sessionId'])
+                before = load_session(db, user_id, s['sessionId'])
             report = self.save_report(s, [{'key': 'events', 'text': '\n'.join(draft['events'])}])
             self.api('GET', '/counseling-centers')
             self.api('GET', '/counseling-centers/daon-mind')
@@ -314,7 +315,7 @@ class NoAICallTests(CounselingTestCase):
             self.api('GET', '/sessions')
             self.assertEqual(len(model.calls), calls)  # 저장·미리보기·제출·확인·언어 저장의 AI 호출은 0회
             with server.workflow_store.connect() as db:
-                after = workflow.load_session(db, user_id, s['sessionId'])
+                after = load_session(db, user_id, s['sessionId'])
         self.assertEqual(after, before)  # 대화 이력과 페르소나 상태는 그대로
 
 

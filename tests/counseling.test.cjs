@@ -138,7 +138,7 @@ withBrowser(async({page,click,title,snapshot,assert,db})=>{
 
   // 8. The counselor of the center: login, new application with the preferred language, the Korean report as
   //    submitted, mark as reviewed (kept once), filters.
-  const issued=spawnSync(process.env.PYTHON||'python',['-m','backend.counselors','add','--center','daon-mind',
+  const issued=spawnSync(process.env.PYTHON||'python',['-m','backend.web.counselors','add','--center','daon-mind',
     '--email','counselor@example.com','--name','김상담','--password-stdin'],
     {cwd:root,input:'password123\n',encoding:'utf8',env:{...process.env,DAON_DB:db,DAON_DATABASE_URL:'',SUPABASE_URL:'',
       SUPABASE_PUBLISHABLE_KEY:'',DAON_STORAGE:'',VERCEL:'',OPENAI_API_KEY:''}});

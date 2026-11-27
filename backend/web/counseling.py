@@ -7,7 +7,7 @@ centers, applications, and the counselor (center admin) screens.
 - 리포트: 대화마다 사용자가 검토한 한국어 리포트의 최신본을 버전과 함께 둔다(counseling_reports).
 - 신청: 대화 한 건에 한 번 신청한다. 신청에는 제출 당시 리포트 사본을 저장해, 사용자가 리포트를 다시 고쳐도
   상담사는 제출본을 본다(counseling_applications).
-- 상담사: 계정은 `python -m backend.counselors`로만 발급한다. 관리자 API는 로그인 세션마다 자격(활성)과 소속 센터를
+- 상담사: 계정은 `python -m backend.web.counselors`로만 발급한다. 관리자 API는 로그인 세션마다 자격(활성)과 소속 센터를
   다시 확인하고 그 센터의 신청만 보여 준다(counselor_admins, admin_tokens).
 """
 import json
@@ -20,9 +20,13 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request, Response
 
-from backend import i18n
 from backend.ai import texts
-from backend.ai.privacy import omit_contacts
+from backend.utils import i18n
+from backend.utils.http import body, fail, text
+from backend.utils.privacy import omit_contacts
+from backend.utils.time import now
+from backend.web.auth import DUMMY_PASSWORD_HASH, email, password_matches, token_hash
+from backend.web.store import load_session
 
 ADMIN_COOKIE = 'daon_admin_v1'
 ADMIN_PATH = '/api/v1/admin'
@@ -91,22 +95,8 @@ def _unique_violation(exc):
     return isinstance(exc, sqlite3.IntegrityError) or getattr(exc, 'sqlstate', None) == '23505'
 
 
-def register(router, store, *, user, body, helpers):
+def register(router, store, *, user):
     """Add the counseling and counselor routes. Call before the generic /sessions/{id}/{action} routes."""
-    now, fail, text, email = helpers.now, helpers.fail, helpers.text, helpers.email
-    load_session, token_hash = helpers.load_session, helpers.token_hash
-
-    # ------------------------------------------------------------ app language (account preference)
-    @router.patch('/me/preferences/language')
-    async def save_language(request: Request):
-        account, data = user(request), await body(request)
-        value = data.get('appLanguage')
-        if value not in LANGUAGES:
-            fail(422, 'INVALID_LANGUAGE', '언어를 확인해 주세요.')
-        with store.connect() as db:
-            db.execute('UPDATE accounts SET app_language=? WHERE id=?', (value, account['id']))
-        return {'data': {'appLanguage': value}}
-
     # ------------------------------------------------------------ checked report (versioned)
     def report_ready(s):
         if s['status'] != 'completed' or not s.get('summary') or s['summary'].get('source') != 'user_confirmed':
@@ -316,7 +306,7 @@ def register(router, store, *, user, body, helpers):
         with store.connect() as db:
             row = db.execute('SELECT a.*, c.center_id, c.active FROM accounts a LEFT JOIN counselor_admins c '
                              'ON c.user_id=a.id WHERE a.email=?', (address,)).fetchone()
-            valid = helpers.password_matches(supplied, row['password_hash'] if row else helpers.DUMMY_PASSWORD_HASH)
+            valid = password_matches(supplied, row['password_hash'] if row else DUMMY_PASSWORD_HASH)
             if not row or not valid:
                 fail(401, 'INVALID_CREDENTIALS', '이메일과 비밀번호를 확인해 주세요.')
             if not row['center_id']:

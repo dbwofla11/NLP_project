@@ -1,4 +1,4 @@
-"""Connect the v1 conversation workflow (backend/workflow.py) to the Daon AI pipeline (flow.py).
+"""Connect the v1 conversation workflow (backend/web/workflow.py) to the Daon AI stages.
 
 v1 화면은 대화를 회원별 DB 문서로 저장한다. 파이프라인 상태(9가지 항목, 확인 질문, 위기 잠금, 상대 설정,
 감정 상태·진척, 회차 기록)는 서명 토큰 대신 그 문서의 `ai` 칸에 둔다. 이 모듈은
@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 
 from backend.ai import config, flow, llm, safety, session as ai_session, texts
-from backend.ai.privacy import clean_terms
+from backend.utils.privacy import clean_terms
 
 SUMMARY_FIELDS = ('event', 'feelings', 'unknowns', 'wishes')
 DIFFICULTIES = ('easy', 'normal', 'hard')
@@ -213,7 +213,7 @@ def _user_turns(practice):
 # ---------------------------------------------------------------- tasks
 @contextmanager
 def _interviewing(state):
-    """flow.py closes the interview once a summary exists, but v1 lets people keep talking after it.
+    """The interview stage closes once a summary exists, but v1 lets people keep talking after it.
     The summary that the practice uses is set aside while the interview or a new candidate runs."""
     kept = state['summary']
     state['summary'] = None

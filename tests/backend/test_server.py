@@ -40,7 +40,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/practice', json={'state': started.json()['state'], 'message': ' '}).status_code, 400)
 
     @patch('backend.ai.llm.urlopen', side_effect=AssertionError('Demo must not call an external AI service'))
-    @patch('backend.server.urlopen', side_effect=AssertionError('Demo must not call an external service'))
+    @patch('backend.web.missions.urlopen', side_effect=AssertionError('Demo must not call an external service'))
     def test_demo_has_no_external_ai_calls(self, _server, _llm):
         started = self.client.post('/api/prepare', json={'message': '친구와 대화하고 싶어요'})
         self.assertEqual(started.json()['mode'], 'demo')
@@ -70,7 +70,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 503)
             self.assertNotIn('sb_secret', response.text)
 
-    @patch('backend.server.urlopen')
+    @patch('backend.web.missions.urlopen')
     def test_supabase_forwards_user_token_and_omits_user_id(self, mock_urlopen):
         with patch.dict(os.environ, {'SUPABASE_URL':'https://demo.supabase.co','SUPABASE_PUBLISHABLE_KEY':'sb_publishable_demo'}):
             self.assertEqual(self.client.get('/api/missions').status_code, 401)

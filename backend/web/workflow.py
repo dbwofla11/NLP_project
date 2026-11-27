@@ -1,106 +1,25 @@
 """Authenticated, persistent six-step conversation workflow."""
-import hashlib
-import hmac
 import json
 import os
 import re
-import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from backend import counseling, i18n
 from backend.ai import bridge, texts
-from backend.ai.privacy import omit_contacts
-
-try:
-    from .workflow_store import Store, load_session, save_session
-except ImportError:
-    from workflow_store import Store, load_session, save_session
+from backend.utils import i18n
+from backend.utils.http import body, fail, text
+from backend.utils.privacy import omit_contacts
+from backend.utils.time import now
+from backend.web import auth, counseling
+from backend.web.store import Store, load_session, save_session
 
 STEPS = ('clarification', 'summary', 'practice', 'reflection', 'feedback')
 SUMMARY_FIELDS = ('event', 'feelings', 'unknowns', 'wishes')
 FEEDBACK_FIELDS = ('expression', 'response', 'perspective', 'nextOptions')
-COOKIE = 'daon_auth_v1'
-
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
-
-
-def fail(status, code, message):
-    raise HTTPException(status, {'code': code, 'message': message})
-
-
-def text(data, key, required=True):
-    value = data.get(key)
-    if not isinstance(value, str) or (required and not value.strip()):
-        fail(422, 'INVALID_INPUT', '입력 내용을 확인해 주세요.')
-    return value  # Preserve original content, including line breaks and spaces.
-
-
-def email(data):
-    value = text(data, 'email').strip().lower()
-    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', value):
-        fail(422, 'INVALID_EMAIL', '이메일 형식을 확인해 주세요.')
-    return value
-
-
-def password(data, key='password'):
-    value = text(data, key)
-    if len(value) < int(os.environ.get('DAON_PASSWORD_MIN_LENGTH', '8')):
-        fail(422, 'INVALID_PASSWORD', '비밀번호 길이를 확인해 주세요.')
-    return value
-
-
-def password_hash(value, salt=None):
-    salt = salt or secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac('sha256', value.encode(), salt.encode(), 600_000).hex()
-    return salt + ':' + digest
-
-
-def password_matches(value, stored):
-    return hmac.compare_digest(password_hash(value, stored.split(':')[0]), stored)
-
-
-DUMMY_PASSWORD_HASH = password_hash('unused-account-password', '0'*32)
-
-
-def token_hash(value):
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
-def profile(row):
-    # app_language: 계정에 저장한 앱 언어(ko·en). 열을 추가하는 DB 준비 전의 행도 한국어로 읽는다.
-    language = row['app_language'] if 'app_language' in row.keys() else 'ko'
-    return {**{key: row[key] for key in ('id', 'name', 'email')}, 'appLanguage': texts.normalize(language)}
-
-
-async def body(request):
-    if request.headers.get('x-daon-request') != '1':
-        fail(403, 'INVALID_REQUEST_ORIGIN', '요청을 확인해 주세요.')
-    origin = request.headers.get('origin')
-    if origin and origin.rstrip('/') != str(request.base_url).rstrip('/'):
-        fail(403, 'INVALID_REQUEST_ORIGIN', '같은 서비스에서 요청해 주세요.')
-    if request.headers.get('content-type', '').split(';')[0] != 'application/json':
-        fail(400, 'JSON_REQUIRED', 'JSON 요청이 필요해요.')
-    chunks, length = [], 0
-    async for chunk in request.stream():
-        length += len(chunk)
-        if length > int(os.environ.get('DAON_MAX_BODY_BYTES', str(2 * 1024 * 1024))):
-            fail(413, 'REQUEST_TOO_LARGE', '서버가 처리할 수 있는 요청 크기를 초과했어요. 내용은 잘라 저장하지 않았어요.')
-        chunks.append(chunk)
-    try:
-        value = json.loads(b''.join(chunks))
-    except (ValueError, UnicodeDecodeError):
-        fail(400, 'INVALID_JSON', '요청 형식을 확인해 주세요.')
-    if not isinstance(value, dict):
-        fail(400, 'INVALID_JSON', '요청 형식을 확인해 주세요.')
-    return value
 
 
 def generate(task, session):
@@ -373,89 +292,17 @@ def register(app, local_path):
     store = Store(local_path)
     router = APIRouter(prefix='/api/v1')
 
-    def user(request):
-        token = request.cookies.get(COOKIE, '')
-        with store.connect() as db:
-            row = db.execute('SELECT a.* FROM accounts a JOIN auth_tokens t ON a.id=t.user_id WHERE t.token_hash=? AND t.expires_at>?', (token_hash(token), now())).fetchone()
-        if not row: fail(401, 'AUTH_REQUIRED', '로그인이 필요해요.')
-        return profile(row)
-
-    def login_cookie(db, request, response, user_id):
-        token = secrets.token_urlsafe(32)
-        expiry = (datetime.now(timezone.utc)+timedelta(days=7)).isoformat()
-        db.execute('INSERT INTO auth_tokens (token_hash,user_id,expires_at) VALUES (?,?,?)', (token_hash(token), user_id, expiry))
-        response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True, secure=request.url.scheme=='https', samesite='strict', path='/api/v1')
+    user = auth.register(router, store)
 
     @router.get('/config')
     def config():
         return {'data': {'storage': 'postgres' if os.environ.get('DAON_DATABASE_URL') else 'local', **bridge.public_config(), 'evaluationStatus': 'not_configured', 'passwordMinLength': int(os.environ.get('DAON_PASSWORD_MIN_LENGTH', '8'))}}
 
-    @router.post('/auth/{action}')
-    async def auth(action: str, request: Request, response: Response):
-        data = await body(request)
-        with store.connect() as db:
-            if action == 'logout':
-                db.execute('DELETE FROM auth_tokens WHERE token_hash=?', (token_hash(request.cookies.get(COOKIE, '')),))
-                response.delete_cookie(COOKIE, path='/api/v1')
-                return {'data': {'loggedOut': True}}
-            if action not in ('sign-up','login'): fail(404, 'NOT_FOUND', '요청을 찾을 수 없어요.')
-            address = email(data)
-            row = db.execute('SELECT * FROM accounts WHERE email=?', (address,)).fetchone()
-            if action == 'sign-up':
-                if row: fail(409, 'EMAIL_IN_USE', '이미 가입한 이메일이에요.')
-                value = password(data)
-                if value != text(data, 'passwordConfirmation'): fail(422, 'PASSWORD_MISMATCH', '비밀번호 확인이 일치하지 않아요.')
-                # 가입할 때의 화면 언어를 계정의 앱 언어로 저장한다(헤더가 없으면 한국어)
-                account = {'id': uuid.uuid4().hex, 'name': text(data, 'name'), 'email': address, 'appLanguage': i18n.request_language(request)}
-                db.execute('INSERT INTO accounts (id,name,email,password_hash,app_language) VALUES (?,?,?,?,?)', (account['id'], account['name'], address, password_hash(value), account['appLanguage']))
-            else:
-                supplied = text(data, 'password')
-                # Equal work for unknown and existing accounts.
-                stored = row['password_hash'] if row else DUMMY_PASSWORD_HASH
-                valid = password_matches(supplied, stored)
-                if not row or not valid: fail(401, 'INVALID_CREDENTIALS', '이메일과 비밀번호를 확인해 주세요.')
-                account = profile(row)
-            login_cookie(db, request, response, account['id'])
-        return {'data': account}
-
-    @router.get('/me')
-    def me(request: Request):
-        return {'data': user(request)}
-
-    @router.api_route('/me', methods=['PATCH','DELETE'])
-    async def update_me(request: Request, response: Response):
-        account, data = user(request), await body(request)
-        with store.connect() as db:
-            if request.method == 'DELETE':
-                if data.get('confirmation') != 'DELETE': fail(422, 'CONFIRMATION_REQUIRED', '탈퇴 안내를 확인한 뒤 최종 확인해 주세요.')
-                db.execute('DELETE FROM accounts WHERE id=?', (account['id'],))
-                response.delete_cookie(COOKIE, path='/api/v1')
-                return {'data': {'deleted': True}}
-            address = email(data)
-            other = db.execute('SELECT id FROM accounts WHERE email=? AND id<>?', (address, account['id'])).fetchone()
-            if other: fail(409, 'EMAIL_IN_USE', '이미 가입한 이메일이에요.')
-            name = text(data, 'name')
-            db.execute('UPDATE accounts SET name=?,email=? WHERE id=?', (name,address,account['id']))
-        return {'data': {**account, 'name': name, 'email': address}}
-
-    @router.post('/me/password')
-    async def change_password(request: Request, response: Response):
-        account, data = user(request), await body(request)
-        with store.connect() as db:
-            row = db.execute('SELECT password_hash FROM accounts WHERE id=?', (account['id'],)).fetchone()
-            if not row or not password_matches(text(data,'currentPassword'),row['password_hash']): fail(422,'INVALID_PASSWORD','현재 비밀번호를 확인해 주세요.')
-            new = password(data,'newPassword')
-            if new != text(data,'passwordConfirmation'): fail(422,'PASSWORD_MISMATCH','비밀번호 확인이 일치하지 않아요.')
-            db.execute('UPDATE accounts SET password_hash=? WHERE id=?',(password_hash(new),account['id']))
-            db.execute('DELETE FROM auth_tokens WHERE user_id=?',(account['id'],))
-            login_cookie(db,request,response,account['id'])
-        return {'data': {'changed': True}}
-
     def receipt(db, account, request, data):
         key = request.headers.get('idempotency-key')
         if not key: return None, None
         if len(key)>200: fail(400,'INVALID_REQUEST_KEY','요청 키를 확인해 주세요.')
-        fingerprint = token_hash(request.url.path+json.dumps(data,sort_keys=True,ensure_ascii=False))
+        fingerprint = auth.token_hash(request.url.path+json.dumps(data,sort_keys=True,ensure_ascii=False))
         old = db.execute('SELECT fingerprint,session_id FROM request_keys WHERE user_id=? AND request_key=?',(account['id'],key)).fetchone()
         if old:
             if old['fingerprint']!=fingerprint: fail(409,'IDEMPOTENCY_CONFLICT','이미 다른 요청에 사용한 키예요.')
@@ -529,10 +376,8 @@ def register(app, local_path):
         result = await run_in_threadpool(translate_report, sections, s)
         return {'data': result}
 
-    # 상담 신청과 상담사 화면(backend/counseling.py). /sessions/{id}/counseling-report도 아래 일반 경로보다 먼저 등록한다.
-    counseling_summaries = counseling.register(router, store, user=user, body=body, helpers=SimpleNamespace(
-        now=now, fail=fail, text=text, email=email, load_session=load_session, token_hash=token_hash,
-        password_matches=password_matches, DUMMY_PASSWORD_HASH=DUMMY_PASSWORD_HASH))
+    # 상담 신청과 상담사 화면(backend/web/counseling.py). /sessions/{id}/counseling-report도 아래 일반 경로보다 먼저 등록한다.
+    counseling_summaries = counseling.register(router, store, user=user)
 
     @router.get('/sessions/{session_id}')
     @router.get('/sessions/{session_id}/{section:path}')
