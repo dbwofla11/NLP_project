@@ -22,7 +22,11 @@ python backend/server.py
 ## 화면과 저장
 
 - 로그인 → 00 나의 대화 → 01 고민 입력 → 02 상황 정리 → 03 요약 → 04 연습 → 05 생각 돌아보기 → 06 피드백 → 완료 목록.
-- 화면 언어는 한국어와 영어 두 가지다. 첫 화면(로그인·회원가입) 오른쪽 위의 지구본 버튼을 누르면 `한국어`·`English`가 나오고, 고르면 바로 바뀐다. 로그인한 뒤에는 마이페이지의 `언어 설정`에서 바꾼다. 고른 언어는 그 기기(브라우저)에 저장되고, 다온의 질문·연습 상대·피드백·안내와 오류 문구도 그 언어로 나온다. 상담 전 리포트는 영어로 쓴 경우 영어 초안을 확인한 뒤 상담사에게 보낼 한국어본을 만들어 다시 확인하고, 한국어로 내보낸다.
+- 하단 메뉴는 `나의 대화 · 상담 신청 · 마이페이지` 세 개다(Figma '교수님 피드백' 목업, 2026-11-27).
+- **상담 전 리포트 작성 완료와 상담 신청**: 상담 전 리포트에서 한국어 본문을 검토하고 `리포트 작성 완료`를 누르면 저장할 때마다 버전이 올라가는 리포트가 된다(기존 초안 생성·직접 수정·복사·TXT 내려받기는 그대로). 리포트를 저장했고 신청 이력이 없는 완료 대화의 카드에만 `상담 신청하기`가 보이고, 누르면 그 대화를 미리 고른 채 상담센터 목록을 연다. 하단 `상담 신청` 탭으로 들어오면 대화를 직접 고른다. 센터 상세에서 `상담 신청하기` → 제출할 대화 선택·한국어 미리보기·상담 희망 언어 선택 → 확인 창(`돌아가기`는 선택 유지) → 제출 완료. 홈 카드에는 `상담 신청 완료`, 센터명, 신청일이 보이고 신청 버튼은 사라진다. 서버는 제출 때 대화 소유권, 리포트 버전(미리 본 뒤 바뀌면 `409 REPORT_CHANGED`), 센터 접수 여부를 다시 확인하고, 두 번 누르거나 응답이 끊겨 같은 키로 다시 보내도 신청은 한 건만 저장한다. 신청에는 제출 당시 리포트 사본이 남아, 나중에 리포트를 고쳐도 상담사는 제출본을 본다.
+- **상담사(상담센터 관리자) 화면**: 로그인 화면 아래 `상담사이신가요? 상담사 로그인`(또는 `/#admin`)에서 상담사 계정으로 로그인한다. 소속 센터의 신청만 보이고 `전체 / 새 신청 / 확인 완료`로 거른다. 신청 상세에는 신청자 표시명, 희망 언어, 신청일과 제출 당시의 한국어 리포트가 보이고, `확인 완료로 표시`하면 확인자와 최초 확인 시각을 저장한다. 상담사 계정은 아래 '상담사 계정'의 명령으로만 발급한다.
+- 상담센터는 검토용 예시 두 곳(`daon-mind` 다온 마음상담센터, `together` 함께 상담센터, `backend/counseling.py`)이다. `DAON_CLOSED_CENTERS=together`처럼 쉼표로 적은 센터는 접수를 중단한다(목록에서 빠지고 상세의 신청 버튼이 꺼진다).
+- 화면 언어는 한국어와 영어 두 가지다. 첫 화면(로그인·회원가입) 오른쪽 위의 지구본 버튼을 누르면 `한국어`·`English`가 나오고, 고르면 바로 바뀐다. 로그인한 뒤에는 마이페이지의 `언어 설정`에서 바꾼다. 누르면 계정에 저장하고(`appLanguage`) 바로 바뀌며 `언어를 바꿨어요` 확인 카드를 보여 준다. 저장에 실패하면 지금 언어를 그대로 쓰고 고른 값을 남겨 `다시 저장하기`로 재시도한다. 다시 로그인하거나 다른 기기에서 로그인해도 계정에 저장된 언어를 적용한다. 로그인 전에는 그 기기(브라우저)에 저장되고, 영어 화면에서 가입하면 계정의 언어도 영어가 된다. 다온의 질문·연습 상대·피드백·안내와 오류 문구도 그 언어로 나온다. 상담 전 리포트는 영어로 쓴 경우 영어 초안을 확인한 뒤 상담사에게 보낼 한국어본을 만들어 다시 확인하고, 한국어로 내보낸다.
 - 이어서 하기와 대화 기록 카드는 현재 단계와 전체 6단계 중 위치를 표시한다. 오른쪽으로 밀거나 삭제를 누르고 확인하면 해당 대화가 삭제된다.
 - 새 대화 화면을 열거나 뒤로 가는 것만으로는 세션을 만들지 않는다. 유효한 고민을 제출할 때 생성한다.
 - AI 모드에서는 새 대화를 시작할 때 국외 전송 확인과 민감정보 처리 동의를 따로 받고, 실명·회사명을 가릴 이름으로 적을 수 있다. 동의 전에는 아무것도 모델로 보내지 않는다. 예시 모드에서 시작한 대화를 AI 모드에서 이어 가면 그 화면에서 동의를 받는다.
@@ -102,9 +106,31 @@ Vercel에서는 같은 이름의 환경변수를 넣고 다시 배포한다. Ver
 | `POST .../support/messages`, `.../support/resume` | 위기 화면의 지원 대화와 다시 시작 |
 | `PUT .../reflection`, `POST .../feedback/generations`, `.../complete` | 생각·피드백·완료 |
 | `POST .../counselor-report`, `.../counselor-report/korean` | 완료한 대화의 상담 전 리포트 초안(화면 언어), 확인한 초안의 상담사용 한국어본(`confirmed`, `sections: [{key, text}]`) |
+| `GET/PUT /sessions/{id}/counseling-report` | 검토를 마친 한국어 리포트 조회·저장(`confirmed`, `sections: [{key, text, original?}]`, `language`, `translated`, `mode`). 저장할 때마다 새 `version` |
+| `PATCH /me/preferences/language` | 계정의 앱 언어 저장(`appLanguage`: `ko`·`en`). `GET /me`와 로그인 응답에도 `appLanguage`가 있다 |
+| `GET /counseling-centers`, `GET /counseling-centers/{id}` | 접수 중인 센터 목록, 센터 상세(지원 언어, 접수 가능 여부 `accepting`) |
+| `GET /me/counseling/eligible-conversations` | 제출할 수 있는 내 대화(완료·리포트 저장·신청 전)와 한국어 리포트 미리보기 |
+| `POST /me/counseling/applications` | 신청 생성(`centerId`, `sessionId`, `reportVersion`, `preferredLanguage`, `Idempotency-Key`). 같은 키로 다시 보내면 최초 응답 |
+| `POST /admin/auth/login`, `/admin/auth/logout`, `GET /admin/me` | 상담사 로그인(별도 쿠키 `daon_admin_v1`, 경로 `/api/v1/admin`, 12시간), 로그아웃, 내 자격과 소속 센터 |
+| `GET /admin/counseling/applications?status=NEW\|REVIEWED`, `GET .../{id}`, `PATCH .../{id}/status` | 소속 센터 신청 목록·상세(제출 당시 리포트)·`REVIEWED`로 변경(최초 확인 시각 유지) |
 | `GET .../clarification`, `.../summary`, `.../practice/messages`, `.../practice/evaluations`, `.../reflection`, `.../feedback` | 해당 세션 저장 문서 조회 |
 
-테이블은 `accounts`, `auth_tokens`, `conversation_sessions`, `request_keys`다. 세션 JSON 문서 전체를 DB 트랜잭션으로 저장한다. 버전 조건부 UPDATE로 충돌과 중복 처리를 막고, 회원 삭제는 외래키 cascade로 관련 행을 함께 삭제한다. 로컬 JSON 파일은 영구 원본으로 쓰지 않는다.
+대화 목록(`GET /sessions`)과 대화 조회의 각 대화에는 `counseling: {report: {version, savedAt}|null, application: {centerName, submittedAt, ...}|null}`이 붙어 홈 카드의 `리포트 작성 완료`·`상담 신청 완료`를 그린다. 기능명세의 제안 경로 중 대화 관련 경로(`/me/conversations…`)는 기존 `/sessions` 경로를 확장하는 방식으로 연결했다. 상담 신청·센터·상담사 기능은 AI를 부르지 않는다.
+
+테이블은 `accounts`(+ `app_language`), `auth_tokens`, `conversation_sessions`, `request_keys`, `counseling_reports`(대화별 최신 리포트와 버전), `counseling_applications`(대화당 한 건, 제출 당시 리포트 사본, 상태·확인자·확인 시각), `counselor_admins`(회원 계정 ↔ 소속 센터·활성 여부), `admin_tokens`(상담사 세션)다. 대화를 지우면 그 대화의 리포트와 신청도 지워지고, 탈퇴하면 함께 지워진다. 세션 JSON 문서 전체를 DB 트랜잭션으로 저장한다. 버전 조건부 UPDATE로 충돌과 중복 처리를 막고, 회원 삭제는 외래키 cascade로 관련 행을 함께 삭제한다. 로컬 JSON 파일은 영구 원본으로 쓰지 않는다.
+
+## 상담사 계정
+
+상담사 계정은 관리 명령으로만 만든다(상담사 회원가입 화면은 없다). 이메일이 이미 회원이면 그 계정에 자격을 주고, 없으면 비밀번호를 받아 계정을 만든다. 상담사는 같은 계정으로 이용자 화면에도 로그인할 수 있다.
+
+```bash
+python -m backend.counselors add --center daon-mind --email counselor@example.com --name 김상담
+python -m backend.counselors deactivate --email counselor@example.com   # 자격 끄기(열린 상담사 세션도 닫힘)
+python -m backend.counselors activate --email counselor@example.com
+python -m backend.counselors list
+```
+
+로컬은 서버와 같은 SQLite(`DAON_DB`, 기본 `backend/together.db`)를, 배포 DB는 `DAON_DATABASE_URL`을 쓴다. 명령은 처음에 대상 DB를 출력하므로 확인하고 진행한다. 권한 범위(센터 여러 곳, 연락처·일정 같은 추가 항목)는 아직 정해지지 않았다.
 
 ## Supabase / Vercel 배포 설정
 
@@ -113,6 +139,7 @@ Vercel에서는 같은 이름의 환경변수를 넣고 다시 배포한다. Ver
 1. Supabase의 Connect에서 배포 환경에 맞는 PostgreSQL 연결 문자열을 얻는다. Vercel에서는 transaction pooler를 사용한다.
 2. 서버 전용 `DAON_DATABASE_URL`을 설정하고 TLS(`sslmode=require`)를 사용한다. 이 값은 브라우저에 노출하지 않는다.
 3. 해당 DB에서 테이블을 소유할 백엔드 역할로 `python -m backend.workflow_store`를 한 번 실행해 `daon_private` 스키마를 준비한다. 기존 public 미션 테이블은 변경하지 않는다. 이 명령은 지정한 DB에 실제 DDL을 실행하므로 배포 대상 DB를 확인하고 실행한다.
+   **상담 신청 패치(2026-11-27)를 배포할 때는 코드보다 DB를 먼저 준비한다.** 같은 소유 역할로 `python -m backend.workflow_store`를 다시 실행해 새 테이블(`counseling_reports`, `counseling_applications`, `counselor_admins`, `admin_tokens`)과 `accounts.app_language` 열을 만들고, `supabase/migrations/20261127090000_counseling_applications.sql`을 적용해 운영 백엔드 역할(`daon_production_app`)에 새 테이블 권한을 준다. 둘 다 여러 번 실행해도 된다. DB를 먼저 준비해도 이전 코드는 그대로 동작한다(새 열에는 기본값이 있고 새 테이블은 쓰지 않는다). 반대로 DB를 준비하지 않은 채 새 코드를 배포하면 로그인은 되지만 나의 대화 목록과 대화 열기가 500으로 실패해 앱을 쓸 수 없고, 회원가입·언어 저장·상담 신청·상담사 로그인도 실패한다(2026-11-27, 임시 DB로 재현해 확인).
 4. `DAON_DATABASE_URL`을 Vercel 환경변수로 등록하고 HTTPS 환경에서 검증한다. 배포 환경인데 이 설정이 없으면 503으로 응답하며 임시 SQLite로 전환하지 않는다.
 
 private 스키마를 Data API exposed schemas에 추가하지 않는다. public/anon/authenticated의 스키마·테이블 권한을 철회하고 RLS를 켠다. 소유권은 인증된 백엔드가 각 SQL의 회원 ID 조건으로 검사한다. RLS가 활성화된 private 테이블의 소유자/허용된 서버 역할로 연결해야 한다. 기존 `supabase/migrations/001_missions.sql`은 레거시 익명 미션용이다.
@@ -132,7 +159,10 @@ npm test
 npm run test:auth
 npm run test:ai
 npm run test:i18n
+npm run test:counseling
 ```
+
+`backend/test_counseling.py`는 기능명세 5.2(언어 저장과 실패 복구, 신청 진입 경로와 버튼 조건, 영어 화면의 한국어 리포트 제출, 미리보기 뒤 리포트 변경, 중복 제출과 응답 유실, 제출 후 리포트 수정, 관리자 권한과 상태 전이)를 임시 SQLite에 연결한 API로 확인한다. `backend/test_persona_regression.py`는 기능명세 5.1의 페르소나 충돌 테스트로, 패치 전 코드(c6368c1)로 같은 대화를 고정 AI 응답으로 재현해 기록한 `backend/fixtures/persona_baseline.json`과 지금 코드의 시스템 프롬프트·모델 옵션·보낸 데이터·단계별 상태를 비교하고, 언어 저장과 상담 신청 화면 조작의 AI 호출이 0회인지 본다. 프롬프트나 AI 흐름을 일부러 바꾼 때에만 `python scripts/persona_baseline.py --out backend/fixtures/persona_baseline.json`으로 기준을 새로 기록한다. `npm run test:counseling`은 하단 메뉴, 연습 도중 화면 이동 뒤 같은 연습 이어 하기, 리포트 작성 완료, 카드·탭에서의 신청과 확인 창, 언어 저장 실패와 재시도, 재로그인 뒤 언어, 상담사 화면을 브라우저에서 확인한다.
 
 브라우저 검증은 설치된 Chrome/Chromium을 사용하며 실행 파일이 자동으로 발견되지 않으면 `CHROME_PATH`를 지정한다. 별도의 Python 실행 파일이 필요하면 `PYTHON`을 지정한다. 테스트는 임시 SQLite와 동적 localhost 포트만 사용하며 실제 운영 계정을 만들지 않는다. 화면 캡처는 무시되는 `.qa/results/`에 저장한다.
 

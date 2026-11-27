@@ -42,21 +42,21 @@ withBrowser(async({page,click,title,snapshot,assert})=>{
   assert.equal(await page.locator('.header [data-action="language-menu"]').count(),1,'Sign-up also has the globe button');
   await page.locator('#name').fill('Alex');await page.locator('#email').fill('english@example.com');
   await page.locator('#password').fill('password123');await page.locator('#passwordConfirmation').fill('password123');
-  await click('Sign up');await title('My conversations');
+  await click('Sign up');await title('My chats');
   assert.equal(await page.locator('.header [data-action="language-menu"]').count(),0,'After login the language lives in My Page');
   await noHangul('Home');
 
   // 3. The whole conversation in English.
-  await click('+ New conversation');await title('Talk it through');
+  await click('+ New chat');await title('Understand the situation');
   await page.locator('#concern').fill('My friend canceled our plans on the day and I felt hurt.');
-  await click('Start');await title('Talk it through');
+  await click('Start');await title('Understand the situation');
   const answer=async text=>{await page.locator('#answer').fill(text);await click('Send answer');};
   await answer("She texted me an hour before we were supposed to meet and said she couldn't come.");
   await answer('I felt sad and a bit angry, like I was not important to her.');
   await answer('I wish she would tell me earlier next time.');
   assert.match(await page.locator('.clarification-tools').innerText(),/Saved answers: 3/);
   await noHangul('Talking it through');
-  await click('Summarize');await title('Summary');
+  await click('Summarize');await title('Situation summary');
   assert.match(await page.locator('.summary-field').first().innerText(),/What happened/);
   await click('Practice with AI');await title('Practice');
   await page.locator('.goal-option').first().click();await idle(page);
@@ -71,14 +71,14 @@ withBrowser(async({page,click,title,snapshot,assert})=>{
   await snapshot('i18n-02-practice');
   await click('Finish practice');await title('Reflection');
   await page.locator('#thought').fill('I could ask her directly.');
-  await click('See feedback');await title('Feedback');
+  await click('See feedback');await title('Conversation feedback');
   assert.deepEqual(await page.locator('.coach-topics button').allInnerTexts(),['My words','Their response','Another view','Next time']);
   await noHangul('Feedback');
-  await click('Finish reflecting');await title('My conversations');
-  assert.match(await page.locator('.stage-progress').innerText(),/6\/6 · Feedback/);
+  await click('Finish reflecting');await title('My chats');
+  assert.match(await page.locator('.stage-progress').innerText(),/6\/6 · Conversation feedback/);
 
   // 4. The counselor gets a Korean note: English draft -> Korean version checked side by side -> export.
-  await click('Pre-counseling report');await title('Pre-counseling report');
+  await click('Counselor report');await title('Counselor report');
   assert.match(await appText(),/Counselors read Korean/);
   await page.getByLabel('Add something of my own').check();
   await page.getByLabel('My own note',{exact:true}).fill('I want to practice starting hard conversations. Email me at alex@example.com');
@@ -111,22 +111,25 @@ withBrowser(async({page,click,title,snapshot,assert})=>{
   assert.ok(!/What happened|My own note/.test(exported),'Export headings are Korean');
 
   // 5. My Page: the language setting, changed back to Korean in one tap.
-  await click('Go to home');await title('My conversations');
+  await click('Go to home');await title('My chats');
   await page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:'My page'}).click();await idle(page);
   await title('My page');
   const row=page.locator('.settings-list .language-row');
   assert.equal(await row.locator('svg.globe-icon').count(),1);
   assert.match(await row.innerText(),/Language[\s\S]*English/);
   await row.click();await idle(page);await title('Language');
-  const options=page.locator('.language-options button');
+  const options=page.locator('.language-card .language-choice');
   assert.deepEqual(await options.allInnerTexts(),['한국어','English']);
   assert.equal(await options.nth(1).getAttribute('aria-pressed'),'true');
   await fitsPhone('The language screen');
   await options.nth(0).click();await idle(page);
   await title('언어 설정');
+  assert.match(await page.locator('.language-updated').innerText(),/언어를 바꿨어요[\s\S]*한국어/);  // 저장 확인 카드
+  await click('확인');
+  assert.equal(await page.locator('.language-updated').count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.lang),'ko');
   assert.equal(await page.evaluate(()=>localStorage.getItem('daon.language')),'ko');
-  assert.equal(await page.locator('.language-options button').nth(0).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.language-card .language-choice').nth(0).getAttribute('aria-pressed'),'true');
   await click('뒤로 가기');await title('마이페이지');
   assert.match(await page.locator('.settings-list .language-row').innerText(),/언어 설정[\s\S]*한국어/);
   await snapshot('i18n-04-mypage');

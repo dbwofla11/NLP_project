@@ -7,13 +7,32 @@ from contextlib import contextmanager
 from fastapi import HTTPException
 
 SCHEMA = [
-    'CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL)',
+    "CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, app_language TEXT NOT NULL DEFAULT 'ko')",
     'CREATE TABLE IF NOT EXISTS auth_tokens (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)',
     'CREATE TABLE IF NOT EXISTS conversation_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, version INTEGER NOT NULL, updated_at TEXT NOT NULL, document TEXT NOT NULL)',
     'CREATE INDEX IF NOT EXISTS sessions_owner_updated ON conversation_sessions(user_id, updated_at DESC)',
     'CREATE INDEX IF NOT EXISTS tokens_owner ON auth_tokens(user_id)',
     'CREATE TABLE IF NOT EXISTS request_keys (user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, request_key TEXT NOT NULL, fingerprint TEXT NOT NULL, session_id TEXT NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE, PRIMARY KEY(user_id, request_key))',
+    # Counseling applications (backend/counseling.py): the latest checked report per conversation with a version,
+    # one application per conversation with the report as submitted, counselor access per center, admin sessions.
+    'CREATE TABLE IF NOT EXISTS counseling_reports (session_id TEXT PRIMARY KEY REFERENCES conversation_sessions(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, version INTEGER NOT NULL, document TEXT NOT NULL, updated_at TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS counseling_applications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, session_id TEXT NOT NULL REFERENCES conversation_sessions(id) ON DELETE CASCADE, center_id TEXT NOT NULL, request_key TEXT, preferred_language TEXT NOT NULL, applicant_name TEXT NOT NULL, report_version INTEGER NOT NULL, report TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, reviewed_at TEXT, reviewed_by TEXT REFERENCES accounts(id) ON DELETE SET NULL, UNIQUE (user_id, session_id))',
+    'CREATE UNIQUE INDEX IF NOT EXISTS applications_request_key ON counseling_applications(user_id, request_key)',
+    'CREATE INDEX IF NOT EXISTS applications_center ON counseling_applications(center_id, created_at DESC)',
+    'CREATE TABLE IF NOT EXISTS counselor_admins (user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, center_id TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS admin_tokens (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS admin_tokens_owner ON admin_tokens(user_id)',
 ]
+TABLES = ('accounts', 'auth_tokens', 'conversation_sessions', 'request_keys', 'counseling_reports',
+          'counseling_applications', 'counselor_admins', 'admin_tokens')
+# Columns added after a table was first created. CREATE TABLE IF NOT EXISTS leaves existing tables as they are.
+ADDED_COLUMNS = [('accounts', 'app_language', "TEXT NOT NULL DEFAULT 'ko'")]
+
+
+def migrate_sqlite(raw):
+    for table, column, definition in ADDED_COLUMNS:
+        if column not in {row[1] for row in raw.execute(f'PRAGMA table_info({table})')}:
+            raw.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
 
 
 class Connection:
@@ -58,6 +77,7 @@ class Store:
                 with raw:
                     for statement in SCHEMA:
                         raw.execute(statement)
+                    migrate_sqlite(raw)
                     raw.execute('BEGIN IMMEDIATE')
                     yield Connection(raw)
             finally:
@@ -76,7 +96,9 @@ class Store:
             raw.execute(sql.SQL('SET LOCAL search_path TO {}').format(schema))
             for statement in SCHEMA:
                 raw.execute(statement)
-            for table in ('accounts', 'auth_tokens', 'conversation_sessions', 'request_keys'):
+            for table, column, definition in ADDED_COLUMNS:
+                raw.execute(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {definition}')
+            for table in TABLES:
                 raw.execute(f'ALTER TABLE {table} ENABLE ROW LEVEL SECURITY')
                 for role in roles:
                     raw.execute(f'REVOKE ALL ON {table} FROM {role}')

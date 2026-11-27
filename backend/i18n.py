@@ -79,6 +79,24 @@ MESSAGES = {
     '이전 요청을 처리하고 있어요. 잠시 후 기록을 다시 열어 주세요.':
         'Still working on your previous request. Please reopen the conversation in a moment.',
     'AI 결과를 받지 못했어요. 저장된 내용은 유지했어요.': "We didn't get a result from the AI. What you saved is kept.",
+    # backend/counseling.py
+    '언어를 확인해 주세요.': 'Please check the language.',
+    '저장할 리포트 내용을 확인해 주세요.': 'Please check the report content to save.',
+    '리포트 내용을 확인한 뒤 저장해 주세요.': 'Please check the report before saving it.',
+    '저장한 상담 전 리포트가 없어요.': 'There is no saved counselor report.',
+    '상담센터를 찾을 수 없어요.': 'We could not find this counseling center.',
+    '이 상담센터는 지금 신청을 받지 않아요.': 'This counseling center is not taking applications right now.',
+    '리포트 작성을 완료한 대화만 신청할 수 있어요.': 'You can apply only with a conversation whose counselor report is saved.',
+    '미리 본 뒤에 리포트가 바뀌었어요. 최신 리포트를 다시 확인해 주세요.':
+        'The report changed after you previewed it. Please check the latest report again.',
+    '이미 상담을 신청한 대화예요.': 'You have already applied for counseling with this conversation.',
+    '신청할 대화와 리포트 버전을 확인해 주세요.': 'Please check the conversation and the report version to apply with.',
+    '상담 희망 언어를 확인해 주세요.': 'Please check your preferred counseling language.',
+    '상담사 로그인이 필요해요.': 'Please log in with your counselor account.',
+    '상담사 계정으로 등록되지 않았어요.': 'This account is not registered as a counselor.',
+    '상담사 자격이 확인되지 않아요. 센터에 문의해 주세요.': "We couldn't confirm your counselor access. Please contact your center.",
+    '신청을 찾을 수 없어요.': 'We could not find this application.',
+    '바꿀 상태를 확인해 주세요.': 'Please check the status to change to.',
     # backend/workflow_store.py, backend/server.py
     '회원 저장소에 연결하지 못했어요.': "We couldn't connect to the account storage.",
     '회원 저장소 설정이 필요해요.': 'The account storage needs to be set up.',
