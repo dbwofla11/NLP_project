@@ -54,10 +54,18 @@ async def validation_error(_request, _exc):
     return JSONResponse(status_code=400, content={'error': '입력 내용을 확인해 주세요.'})
 
 
+class FrontendFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path == '.' or path.endswith(('.html', '.js', '.css')):
+            response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
 missions.register(app, lambda: DB)
 app.include_router(ai_router)
 workflow_store = workflow.register(app, lambda: DB)
-app.mount('/', StaticFiles(directory=str(ROOT / 'frontend'), html=True), name='frontend')
+app.mount('/', FrontendFiles(directory=str(ROOT / 'frontend'), html=True), name='frontend')
 
 if __name__ == '__main__':
     import uvicorn

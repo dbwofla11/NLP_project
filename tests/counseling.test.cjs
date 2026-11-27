@@ -49,7 +49,8 @@ withBrowser(async({page,click,title,snapshot,assert,db})=>{
   assert.match(role,/\(다온\)$/);
   await click('연습 마치기');await page.locator('#thought').fill('미리 말해 달라고 할 수 있었어요.');
   await click('피드백 보기');await title('대화 피드백');
-  await click('돌아보기 마치기');await title('나의 대화');
+  await click('상담 전 리포트 작성');await title('상담 전 리포트');
+  await click('뒤로 가기');await title('나의 대화');
   const card=cardOf('팀 회의에서 말하기');
   assert.equal(await card.getByRole('button',{name:'상담 신청하기'}).count(),0,'No report yet: no apply button');
 

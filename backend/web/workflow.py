@@ -130,9 +130,12 @@ CONSENT_ACTIONS = (AI_ACTIONS - {'complete'}) | {'support/messages'}
 def mutate(s, action, data):
     """Validate and apply user state. Return an optional AI task (backend/ai/bridge.py TASKS)."""
     step = s['currentStep']
-    if action in AI_ACTIONS and bridge.locked(s):
+    finish_without_turns = action == 'practice/finish' and not any(
+        message['role'] == 'user' for message in s['practice']['messages']
+    )
+    if (action in AI_ACTIONS or finish_without_turns) and bridge.locked(s):
         fail(423, 'SAFETY_LOCKED', '지금은 연습을 잠시 멈췄어요. 화면의 도움 안내를 먼저 확인해 주세요.')
-    if action in CONSENT_ACTIONS and bridge.consent_required(s):
+    if (action in CONSENT_ACTIONS or finish_without_turns) and bridge.consent_required(s):
         fail(409, 'CONSENT_REQUIRED', 'AI로 이어 가려면 먼저 안내를 확인하고 동의해 주세요.')
     if action == 'state':
         destination = data.get('step')
@@ -228,8 +231,13 @@ def mutate(s, action, data):
     elif action == 'practice/finish':
         if not s['practice']['started']: fail(409, 'INVALID_STAGE', '연습을 먼저 시작해 주세요.')
         s['practice']['finished'] = True
-        s['currentStep'] = 'reflection'
         if 'practice' not in s['completedSteps']: s['completedSteps'].append('practice')
+        if finish_without_turns:
+            if (s.get('summary') or {}).get('source') != 'user_confirmed':
+                fail(409, 'SUMMARY_REQUIRED', '확인한 요약을 먼저 저장해 주세요.')
+            s.update(status='completed', completedAt=now(), currentStep='report', feedback=None)
+        else:
+            s['currentStep'] = 'reflection'
     elif action == 'reflection':
         if not s['practice']['finished']: fail(409, 'INVALID_STAGE', '연습을 마친 뒤 돌아볼 수 있어요.')
         previous = s['reflection']['thought']
