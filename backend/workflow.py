@@ -7,12 +7,13 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from backend import i18n
+from backend import counseling, i18n
 from backend.ai import bridge, texts
 from backend.ai.privacy import omit_contacts
 
@@ -74,7 +75,9 @@ def token_hash(value):
 
 
 def profile(row):
-    return {key: row[key] for key in ('id', 'name', 'email')}
+    # app_language: 계정에 저장한 앱 언어(ko·en). 열을 추가하는 DB 준비 전의 행도 한국어로 읽는다.
+    language = row['app_language'] if 'app_language' in row.keys() else 'ko'
+    return {**{key: row[key] for key in ('id', 'name', 'email')}, 'appLanguage': texts.normalize(language)}
 
 
 async def body(request):
@@ -322,6 +325,7 @@ def mutate(s, action, data):
     elif action == 'complete':
         if not s['feedback']: fail(409, 'FEEDBACK_REQUIRED', '피드백을 먼저 확인해 주세요.')
         s['status'] = 'completed'
+        s['completedAt'] = now()
         s['currentStep'] = 'feedback'
         s['completedSteps'] = list(STEPS)
     else:
@@ -401,8 +405,9 @@ def register(app, local_path):
                 if row: fail(409, 'EMAIL_IN_USE', '이미 가입한 이메일이에요.')
                 value = password(data)
                 if value != text(data, 'passwordConfirmation'): fail(422, 'PASSWORD_MISMATCH', '비밀번호 확인이 일치하지 않아요.')
-                account = {'id': uuid.uuid4().hex, 'name': text(data, 'name'), 'email': address}
-                db.execute('INSERT INTO accounts (id,name,email,password_hash) VALUES (?,?,?,?)', (*account.values(), password_hash(value)))
+                # 가입할 때의 화면 언어를 계정의 앱 언어로 저장한다(헤더가 없으면 한국어)
+                account = {'id': uuid.uuid4().hex, 'name': text(data, 'name'), 'email': address, 'appLanguage': i18n.request_language(request)}
+                db.execute('INSERT INTO accounts (id,name,email,password_hash,app_language) VALUES (?,?,?,?,?)', (account['id'], account['name'], address, password_hash(value), account['appLanguage']))
             else:
                 supplied = text(data, 'password')
                 # Equal work for unknown and existing accounts.
@@ -467,8 +472,9 @@ def register(app, local_path):
         if status and status not in ('in_progress','completed'): fail(422,'INVALID_STATUS','상태를 확인해 주세요.')
         with store.connect() as db:
             rows=db.execute('SELECT document FROM conversation_sessions WHERE user_id=? ORDER BY updated_at DESC,id DESC',(account['id'],)).fetchall()
+            attach=counseling_summaries(db,account['id'],lang)  # 리포트 작성 완료·상담 신청 완료 표시
         result=[json.loads(row['document']) for row in rows]
-        return {'data': [present(s,lang) for s in result if not status or s['status']==status]}
+        return {'data': [attach(present(s,lang)) for s in result if not status or s['status']==status]}
 
     @router.post('/sessions', status_code=201)
     async def create(request: Request):
@@ -523,15 +529,22 @@ def register(app, local_path):
         result = await run_in_threadpool(translate_report, sections, s)
         return {'data': result}
 
+    # 상담 신청과 상담사 화면(backend/counseling.py). /sessions/{id}/counseling-report도 아래 일반 경로보다 먼저 등록한다.
+    counseling_summaries = counseling.register(router, store, user=user, body=body, helpers=SimpleNamespace(
+        now=now, fail=fail, text=text, email=email, load_session=load_session, token_hash=token_hash,
+        password_matches=password_matches, DUMMY_PASSWORD_HASH=DUMMY_PASSWORD_HASH))
+
     @router.get('/sessions/{session_id}')
     @router.get('/sessions/{session_id}/{section:path}')
     def read(session_id: str, request: Request, section: str = ''):
         account=user(request)
         allowed={'','clarification','summary','practice/messages','practice/evaluations','reflection','feedback'}
         if section not in allowed: fail(404,'NOT_FOUND','요청을 찾을 수 없어요.')
+        lang=i18n.request_language(request)
         with store.connect() as db:
             s=load_session(db,account['id'],session_id)
-        return {'data': present(s,i18n.request_language(request))}
+            attach=counseling_summaries(db,account['id'],lang)
+        return {'data': attach(present(s,lang))}
 
     @router.api_route('/sessions/{session_id}/{action:path}',methods=['POST','PUT','PATCH'])
     async def change(session_id: str, action: str, request: Request):

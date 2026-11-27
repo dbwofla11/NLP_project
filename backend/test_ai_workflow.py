@@ -523,7 +523,7 @@ class EnglishTests(AIWorkflowTestCase):
         literal = re.compile(r"'([^'\n]*[가-힣][^'\n]*)'")
         raised = re.compile(r"fail\(|FlowError\(|HTTPException\(|'message'|NOT_GENERATED =|return '[A-Z_]+', '")
         missing = []
-        for name in ('workflow.py', 'workflow_store.py', 'ai/bridge.py', 'ai/flow.py', 'server.py'):
+        for name in ('workflow.py', 'workflow_store.py', 'counseling.py', 'ai/bridge.py', 'ai/flow.py', 'server.py'):
             for number, line in enumerate((root / name).read_text(encoding='utf-8').splitlines(), 1):
                 if raised.search(line) and (name != 'server.py' or 'i18n.localize' in line):
                     missing += [f'{name}:{number} {text}' for text in literal.findall(line) if text not in i18n.MESSAGES]

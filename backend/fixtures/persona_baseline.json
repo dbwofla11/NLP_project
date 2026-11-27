@@ -1,0 +1,2784 @@
+{
+ "ko": {
+  "steps": [
+   {
+    "step": "first-question",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       },
+       "recent_context": []
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "",
+       "last_question": "",
+       "answer": {
+        "turn_id": "u1",
+        "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       },
+       "known_slots": {}
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "",
+       "target": {
+        "slot": "emotion",
+        "label": "감정",
+        "example_question": "그 순간 어떤 마음이 들었어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        }
+       ],
+       "recent_daon_messages": [],
+       "handled_slots": [
+        "사건",
+        "인물·관계"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 0,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-1",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 1,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-2",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "emotion",
+       "last_question": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+       "answer": {
+        "turn_id": "u2",
+        "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "사건",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "인물·관계",
+         "status": "filled",
+         "value": "팀장님"
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "want",
+        "label": "바라는 것",
+        "example_question": "어떤 일이 달라졌으면 좋겠어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+       ],
+       "handled_slots": [
+        "사건",
+        "인물·관계",
+        "감정"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 1,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-2",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 2,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-3",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "want",
+       "last_question": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?",
+       "answer": {
+        "turn_id": "u3",
+        "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "사건",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "인물·관계",
+         "status": "filled",
+         "value": "팀장님"
+        },
+        "emotion": {
+         "label": "감정",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "want",
+        "label": "바라는 것",
+        "example_question": "어떤 일이 달라졌으면 좋겠어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "당황했고 내가 무시당한 것 같아 서운했어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+        "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+       ],
+       "handled_slots": [
+        "사건",
+        "인물·관계",
+        "감정",
+        "생각"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 2,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-3",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-4",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "want",
+       "last_question": "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?",
+       "answer": {
+        "turn_id": "u4",
+        "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "사건",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "인물·관계",
+         "status": "filled",
+         "value": "팀장님"
+        },
+        "emotion": {
+         "label": "감정",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        "thought": {
+         "label": "생각",
+         "status": "filled",
+         "value": "당황했고 내가 무시당한 것 같아 서운했어요."
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "action",
+        "label": "행동",
+        "example_question": "그래서 어떻게 하셨어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요.",
+       "recent_turns": [
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+        "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?",
+        "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+       ],
+       "handled_slots": [
+        "사건",
+        "인물·관계",
+        "감정",
+        "바라는 것",
+        "생각"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "summary",
+    "calls": [
+     {
+      "task": "summary",
+      "system": "fa22a96d5d933d70bc2be6730d7983d1e9a8ac6fc7fa788b1ac1c01cf9a19c95",
+      "system_length": 1339,
+      "schema": "a8ca03744e63681034a5c9dd82de8301e429a5eb63e1a9fb08ccd1f8da807720",
+      "max_output_tokens": 4000,
+      "data": {
+       "turns": [
+        {
+         "turn_id": "u1",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "turn_id": "u2",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "turn_id": "u3",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "turn_id": "u4",
+         "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+        }
+       ],
+       "slots": {
+        "event": {
+         "label": "사건",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요.",
+         "sources": [
+          "u1"
+         ]
+        },
+        "person": {
+         "label": "인물·관계",
+         "status": "filled",
+         "value": "팀장님",
+         "sources": [
+          "u1"
+         ]
+        },
+        "emotion": {
+         "label": "감정",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요.",
+         "sources": [
+          "u2"
+         ]
+        },
+        "want": {
+         "label": "바라는 것",
+         "status": "filled",
+         "value": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요.",
+         "sources": [
+          "u4"
+         ]
+        },
+        "thought": {
+         "label": "생각",
+         "status": "filled",
+         "value": "당황했고 내가 무시당한 것 같아 서운했어요.",
+         "sources": [
+          "u3"
+         ]
+        },
+        "action": {
+         "label": "행동",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "timing": {
+         "label": "시기·빈도",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "tried": {
+         "label": "이미 해 본 일",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "other_view": {
+         "label": "상대 입장",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        }
+       }
+      }
+     }
+    ],
+    "state": {
+     "step": "summary",
+     "completed": [
+      "clarification"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "confirm-summary",
+    "calls": [],
+    "state": {
+     "step": "summary",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "goals",
+    "calls": [
+     {
+      "task": "goals",
+      "system": "906a18915b973b9be951b672c82ce614c9307b17eb2215a0a5f0762bc0e92d9f",
+      "system_length": 805,
+      "schema": "848d4e351586ee5f5532084f4226b8050a495fa94b793c0b746b764663b5c38c",
+      "max_output_tokens": 4000,
+      "data": {
+       "partner_label": "팀장님",
+       "wants": [
+        "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       ],
+       "what_happened": [
+        "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       ],
+       "feelings": [
+        "생각: 당황했고 내가 무시당한 것 같아 서운했어요.",
+        "감정: 회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       ],
+       "user_notes": ""
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": [
+      "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "팀장님에게 그때 느낀 마음을 '나'를 주어로 전하기",
+      "팀장님의 사정을 먼저 물어보고 내 이야기 꺼내기"
+     ]
+    }
+   },
+   {
+    "step": "persona",
+    "calls": [
+     {
+      "task": "persona",
+      "system": "d786edcd84c45c27d04ae33ac1ce80dec07e529b78021bcd96ff692d49039cc0",
+      "system_length": 1795,
+      "schema": "5c69a0684e22fdfe6f2665ffa8fa21cff9aafbf2dc769a1e2744c652a2e6692b",
+      "max_output_tokens": 4000,
+      "data": {
+       "partner_label": "팀장님",
+       "alternative": false,
+       "relationship_from_user": "팀장님",
+       "user_story": [
+        "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       ],
+       "partner_view_from_user": [],
+       "user_goal": "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+       "difficulty": "normal",
+       "concern_count": 2
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "무슨 일이에요? 잠깐은 괜찮아요.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "다온 · 팀장님 역할 · 가상 연습",
+      "scene": "잠깐 이야기할 시간이 생긴 자리",
+      "goal": "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "defensive",
+      "turnCount": 0,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "팀장님에게 그때 느낀 마음을 '나'를 주어로 전하기",
+      "팀장님의 사정을 먼저 물어보고 내 이야기 꺼내기"
+     ]
+    }
+   },
+   {
+    "step": "resume",
+    "calls": [],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "무슨 일이에요? 잠깐은 괜찮아요.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "다온 · 팀장님 역할 · 가상 연습",
+      "scene": "잠깐 이야기할 시간이 생긴 자리",
+      "goal": "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "defensive",
+      "turnCount": 0,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "팀장님에게 그때 느낀 마음을 '나'를 주어로 전하기",
+      "팀장님의 사정을 먼저 물어보고 내 이야기 꺼내기"
+     ]
+    }
+   },
+   {
+    "step": "practice-message",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "practice",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+       },
+       "recent_context": [
+        {
+         "speaker": "partner",
+         "text": "무슨 일이에요? 잠깐은 괜찮아요."
+        }
+       ]
+      }
+     },
+     {
+      "task": "judge",
+      "system": "00d08d72430cff078fc3c90592b2d98a224982a77a41568a6800a0ce16f59b1a",
+      "system_length": 1545,
+      "schema": "486828d8da30a5739a0906b921ec99891642147a15bcffcf69a9438bb30f65fb",
+      "max_output_tokens": 4000,
+      "data": {
+       "goal": "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+       "difficulty": "normal",
+       "opening_condition": "처음에는 방어적이다. 걸리는 점 두 가지가 풀리고 구체적인 부탁을 들어야 요청을 검토한다.",
+       "current_emotion": "defensive",
+       "current_progress": 0,
+       "request_delivered_before": false,
+       "open_concerns": [
+        {
+         "id": "c1",
+         "text": "지금 일정이 빠듯해서 바로 약속하기는 어려워요."
+        },
+        {
+         "id": "c2",
+         "text": "그렇게 하면 다른 일에 영향이 갈까 봐 걱정돼요."
+        }
+       ],
+       "dialogue": [
+        {
+         "turn_id": "",
+         "speaker": "partner",
+         "text": "무슨 일이에요? 잠깐은 괜찮아요."
+        }
+       ],
+       "user_turn": {
+        "turn_id": "p1",
+        "text": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+       }
+      }
+     },
+     {
+      "task": "partner",
+      "system": "4da25cc00f30b9e20f6c16de95cfe8b87cca4512ac89faad6bc9b13369aa386e",
+      "system_length": 1646,
+      "schema": "5e2e179a659e627831c4e2a504c0ec39b90f1f08961a73b5fee137f52e773905",
+      "max_output_tokens": 4000,
+      "data": {
+       "persona": {
+        "role_label": "팀장님",
+        "relationship": "팀장님",
+        "speech_style": "관계에 어울리는 정중한 해요체",
+        "practice_backstory": "요즘 일이 많아 여유가 없었다.",
+        "opening_condition": "처음에는 방어적이다. 걸리는 점 두 가지가 풀리고 구체적인 부탁을 들어야 요청을 검토한다.",
+        "scene": "잠깐 이야기할 시간이 생긴 자리"
+       },
+       "difficulty": "normal",
+       "emotion": "listening",
+       "emotion_label": "듣는 중",
+       "accept_allowed": false,
+       "open_concern": "그렇게 하면 다른 일에 영향이 갈까 봐 걱정돼요.",
+       "concerns_left": 1,
+       "closing": false,
+       "end_reason": "",
+       "judge_tags": [
+        "scene_description",
+        "specific_request"
+       ],
+       "dialogue": [
+        {
+         "turn_id": "",
+         "speaker": "partner",
+         "text": "무슨 일이에요? 잠깐은 괜찮아요."
+        }
+       ],
+       "user_turn": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "조금씩 그려지고 있어요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그때 어떻게 하셨어요?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "무슨 일이에요? 잠깐은 괜찮아요.",
+       ""
+      ],
+      [
+       "user",
+       null,
+       "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?",
+       ""
+      ],
+      [
+       "assistant",
+       "partner",
+       "그렇게 하면 다른 일에 영향이 갈까 봐 걱정돼요.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "다온 · 팀장님 역할 · 가상 연습",
+      "scene": "잠깐 이야기할 시간이 생긴 자리",
+      "goal": "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "listening",
+      "turnCount": 1,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "팀장님에게 바라는 점을 한 가지 구체적으로 부탁하기",
+      "팀장님에게 그때 느낀 마음을 '나'를 주어로 전하기",
+      "팀장님의 사정을 먼저 물어보고 내 이야기 꺼내기"
+     ]
+    }
+   }
+  ],
+  "hook_calls": []
+ },
+ "en_switch": {
+  "steps": [
+   {
+    "step": "first-question",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       },
+       "recent_context": []
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "",
+       "last_question": "",
+       "answer": {
+        "turn_id": "u1",
+        "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       },
+       "known_slots": {}
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "",
+       "target": {
+        "slot": "emotion",
+        "label": "감정",
+        "example_question": "그 순간 어떤 마음이 들었어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        }
+       ],
+       "recent_daon_messages": [],
+       "handled_slots": [
+        "사건",
+        "인물·관계"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 0,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-1",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 1,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-2",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "66c9a0bde7039cba47bab22c5d3d7d25611b8da51c9c6e1f2807072dafc68c7c",
+      "system_length": 1906,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "emotion",
+       "last_question": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+       "answer": {
+        "turn_id": "u2",
+        "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "사건",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "인물·관계",
+         "status": "filled",
+         "value": "팀장님"
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "81928cd2d7c25dab4ad7e2bc93a87b42a61f04da4130c0d4a2f758314422949f",
+      "system_length": 2080,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "want",
+        "label": "바라는 것",
+        "example_question": "어떤 일이 달라졌으면 좋겠어요?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+       ],
+       "handled_slots": [
+        "사건",
+        "인물·관계",
+        "감정"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 1,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-2",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 2,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-3",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "473d4563e75675a1960e4f79d7a984c53a9e846be611646a726911c4d068ba24",
+      "system_length": 2406,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "want",
+       "last_question": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?",
+       "answer": {
+        "turn_id": "u3",
+        "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "What happened",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "Who it involves",
+         "status": "filled",
+         "value": "팀장님"
+        },
+        "emotion": {
+         "label": "Feelings",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "4209a0f7dc195847230a468644f3d730f70173c7e3854c93b10b0bba39706bd8",
+      "system_length": 2580,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "want",
+        "label": "What you hope for",
+        "example_question": "What would you like to change?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "당황했고 내가 무시당한 것 같아 서운했어요.",
+       "recent_turns": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+        "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+       ],
+       "handled_slots": [
+        "What happened",
+        "Who it involves",
+        "Feelings",
+        "Thoughts"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 2,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "answer-3",
+    "calls": [],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "question-4",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "interview",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       },
+       "recent_context": [
+        {
+         "speaker": "user",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "I'm starting to get a clearer picture. What would you like to be different from now on?"
+        }
+       ]
+      }
+     },
+     {
+      "task": "extract",
+      "system": "473d4563e75675a1960e4f79d7a984c53a9e846be611646a726911c4d068ba24",
+      "system_length": 2406,
+      "schema": "dc8ddba38a29d5ea109ce82977384b181a839840f88438834124380729e55964",
+      "max_output_tokens": 4000,
+      "data": {
+       "asked_slot": "want",
+       "last_question": "I'm starting to get a clearer picture. What would you like to be different from now on?",
+       "answer": {
+        "turn_id": "u4",
+        "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       },
+       "known_slots": {
+        "event": {
+         "label": "What happened",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        "person": {
+         "label": "Who it involves",
+         "status": "filled",
+         "value": "팀장님"
+        },
+        "emotion": {
+         "label": "Feelings",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        "thought": {
+         "label": "Thoughts",
+         "status": "filled",
+         "value": "당황했고 내가 무시당한 것 같아 서운했어요."
+        }
+       }
+      }
+     },
+     {
+      "task": "interview",
+      "system": "4209a0f7dc195847230a468644f3d730f70173c7e3854c93b10b0bba39706bd8",
+      "system_length": 2580,
+      "schema": "727e524a8b6997deafa3550915aa35c460ce460cfcc984c9983882571ee7af3d",
+      "max_output_tokens": 4000,
+      "data": {
+       "action": "ask",
+       "previous_action": "ask",
+       "target": {
+        "slot": "action",
+        "label": "What you did",
+        "example_question": "What did you do then?"
+       },
+       "answer_style": "concrete",
+       "emotion_word_offer": false,
+       "revisit": false,
+       "last_user_answer": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요.",
+       "recent_turns": [
+        {
+         "speaker": "daon",
+         "text": "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+        },
+        {
+         "speaker": "user",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "speaker": "daon",
+         "text": "I'm starting to get a clearer picture. What would you like to be different from now on?"
+        },
+        {
+         "speaker": "user",
+         "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+        }
+       ],
+       "recent_daon_messages": [
+        "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?",
+        "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?",
+        "I'm starting to get a clearer picture. What would you like to be different from now on?"
+       ],
+       "handled_slots": [
+        "What happened",
+        "Who it involves",
+        "Feelings",
+        "What you hope for",
+        "Thoughts"
+       ]
+      }
+     }
+    ],
+    "state": {
+     "step": "clarification",
+     "completed": [],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "summary",
+    "calls": [
+     {
+      "task": "summary",
+      "system": "574d05685da4186cde0e3667187863b1bfa88d0cd4d06d8200a487e1f644f6ef",
+      "system_length": 1839,
+      "schema": "a8ca03744e63681034a5c9dd82de8301e429a5eb63e1a9fb08ccd1f8da807720",
+      "max_output_tokens": 4000,
+      "data": {
+       "turns": [
+        {
+         "turn_id": "u1",
+         "text": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+        },
+        {
+         "turn_id": "u2",
+         "text": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+        },
+        {
+         "turn_id": "u3",
+         "text": "당황했고 내가 무시당한 것 같아 서운했어요."
+        },
+        {
+         "turn_id": "u4",
+         "text": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+        }
+       ],
+       "slots": {
+        "event": {
+         "label": "What happened",
+         "status": "filled",
+         "value": "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요.",
+         "sources": [
+          "u1"
+         ]
+        },
+        "person": {
+         "label": "Who it involves",
+         "status": "filled",
+         "value": "팀장님",
+         "sources": [
+          "u1"
+         ]
+        },
+        "emotion": {
+         "label": "Feelings",
+         "status": "filled",
+         "value": "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요.",
+         "sources": [
+          "u2"
+         ]
+        },
+        "want": {
+         "label": "What you hope for",
+         "status": "filled",
+         "value": "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요.",
+         "sources": [
+          "u4"
+         ]
+        },
+        "thought": {
+         "label": "Thoughts",
+         "status": "filled",
+         "value": "당황했고 내가 무시당한 것 같아 서운했어요.",
+         "sources": [
+          "u3"
+         ]
+        },
+        "action": {
+         "label": "What you did",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "timing": {
+         "label": "When and how often",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "tried": {
+         "label": "What you have tried",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        },
+        "other_view": {
+         "label": "The other person's view",
+         "status": "empty",
+         "value": "",
+         "sources": []
+        }
+       }
+      }
+     }
+    ],
+    "state": {
+     "step": "summary",
+     "completed": [
+      "clarification"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "confirm-summary",
+    "calls": [],
+    "state": {
+     "step": "summary",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": null
+    }
+   },
+   {
+    "step": "goals",
+    "calls": [
+     {
+      "task": "goals",
+      "system": "b354f4b6f6335dea710d87388d0c889d5c6531f11e4c9da85f03ae2cda876fd8",
+      "system_length": 1305,
+      "schema": "848d4e351586ee5f5532084f4226b8050a495fa94b793c0b746b764663b5c38c",
+      "max_output_tokens": 4000,
+      "data": {
+       "partner_label": "팀장님",
+       "wants": [
+        "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+       ],
+       "what_happened": [
+        "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       ],
+       "feelings": [
+        "Thoughts: 당황했고 내가 무시당한 것 같아 서운했어요.",
+        "Feelings: 회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+       ],
+       "user_notes": ""
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [],
+     "persona": {
+      "roleLabel": null,
+      "badge": null,
+      "scene": null,
+      "goal": null,
+      "difficulty": null,
+      "partner": null,
+      "emotion": null,
+      "turnCount": null,
+      "maxTurns": null,
+      "ended": null
+     },
+     "setup": [
+      "Ask 팀장님 for one specific change",
+      "Tell 팀장님 how I felt, using an 'I' statement",
+      "Ask about 팀장님's side first, then share my story"
+     ]
+    }
+   },
+   {
+    "step": "persona",
+    "calls": [
+     {
+      "task": "persona",
+      "system": "75330cc99775c70d541c701a8b2d283372f21b3d2225293f080ba668a784f6a4",
+      "system_length": 2295,
+      "schema": "5c69a0684e22fdfe6f2665ffa8fa21cff9aafbf2dc769a1e2744c652a2e6692b",
+      "max_output_tokens": 4000,
+      "data": {
+       "partner_label": "팀장님",
+       "alternative": false,
+       "relationship_from_user": "팀장님",
+       "user_story": [
+        "팀장님이 회의 일정을 갑자기 바꿔서 준비를 못 했어요."
+       ],
+       "partner_view_from_user": [],
+       "user_goal": "Ask 팀장님 for one specific change",
+       "difficulty": "normal",
+       "concern_count": 2
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "What's up? I have a minute.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "Daon · playing 팀장님 · practice",
+      "scene": "A moment when there is a little time to talk",
+      "goal": "Ask 팀장님 for one specific change",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "defensive",
+      "turnCount": 0,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "Ask 팀장님 for one specific change",
+      "Tell 팀장님 how I felt, using an 'I' statement",
+      "Ask about 팀장님's side first, then share my story"
+     ]
+    }
+   },
+   {
+    "step": "resume",
+    "calls": [],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "What's up? I have a minute.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "Daon · playing 팀장님 · practice",
+      "scene": "A moment when there is a little time to talk",
+      "goal": "Ask 팀장님 for one specific change",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "defensive",
+      "turnCount": 0,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "Ask 팀장님 for one specific change",
+      "Tell 팀장님 how I felt, using an 'I' statement",
+      "Ask about 팀장님's side first, then share my story"
+     ]
+    }
+   },
+   {
+    "step": "practice-message",
+    "calls": [
+     {
+      "task": "safety",
+      "system": "5ad26fbe9805b0d4ccde7581106591dd76407f95b32e5185d19ec5731f351cab",
+      "system_length": 1738,
+      "schema": "4dead7cae5576c1493ce6427e6d1bddc075156d2732144c2438867ba6a9de059",
+      "max_output_tokens": 2000,
+      "data": {
+       "stage": "practice",
+       "answering_check": false,
+       "check_question": "",
+       "current_input": {
+        "text": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+       },
+       "recent_context": [
+        {
+         "speaker": "partner",
+         "text": "What's up? I have a minute."
+        }
+       ]
+      }
+     },
+     {
+      "task": "judge",
+      "system": "3c3a1f9de2720001ba3ec855a4bfac29400da8ed1fc5a61d8bc1d904f92a9aaf",
+      "system_length": 2045,
+      "schema": "486828d8da30a5739a0906b921ec99891642147a15bcffcf69a9438bb30f65fb",
+      "max_output_tokens": 4000,
+      "data": {
+       "goal": "Ask 팀장님 for one specific change",
+       "difficulty": "normal",
+       "opening_condition": "Defensive at first. Considers the request only after two concerns are resolved and a concrete request is made.",
+       "current_emotion": "defensive",
+       "current_progress": 0,
+       "request_delivered_before": false,
+       "open_concerns": [
+        {
+         "id": "c1",
+         "text": "My schedule is tight right now, so it's hard to promise anything."
+        },
+        {
+         "id": "c2",
+         "text": "I'm worried that doing this will affect other things."
+        }
+       ],
+       "dialogue": [
+        {
+         "turn_id": "",
+         "speaker": "partner",
+         "text": "What's up? I have a minute."
+        }
+       ],
+       "user_turn": {
+        "turn_id": "p1",
+        "text": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+       }
+      }
+     },
+     {
+      "task": "partner",
+      "system": "d5970715a04471e1abf5dea33635ffef046931485668a9e69c117522c31cd114",
+      "system_length": 2146,
+      "schema": "5e2e179a659e627831c4e2a504c0ec39b90f1f08961a73b5fee137f52e773905",
+      "max_output_tokens": 4000,
+      "data": {
+       "persona": {
+        "role_label": "팀장님",
+        "relationship": "팀장님",
+        "speech_style": "Polite and natural for the relationship",
+        "practice_backstory": "They have had a lot on their plate lately.",
+        "opening_condition": "Defensive at first. Considers the request only after two concerns are resolved and a concrete request is made.",
+        "scene": "A moment when there is a little time to talk"
+       },
+       "difficulty": "normal",
+       "emotion": "listening",
+       "emotion_label": "Listening",
+       "accept_allowed": false,
+       "open_concern": "I'm worried that doing this will affect other things.",
+       "concerns_left": 1,
+       "closing": false,
+       "end_reason": "",
+       "judge_tags": [
+        "scene_description",
+        "specific_request"
+       ],
+       "dialogue": [
+        {
+         "turn_id": "",
+         "speaker": "partner",
+         "text": "What's up? I have a minute."
+        }
+       ],
+       "user_turn": "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?"
+      }
+     }
+    ],
+    "state": {
+     "step": "practice",
+     "completed": [
+      "clarification",
+      "summary"
+     ],
+     "answered": 3,
+     "clarification": [
+      [
+       "assistant",
+       "question",
+       "말씀해 주셔서 고마워요. 그 순간 어떤 마음이 들었어요?"
+      ],
+      [
+       "user",
+       null,
+       "회의 한 시간 전에 일정이 바뀌었다는 메시지를 받았어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "그런 일이 있었군요. 앞으로 어떤 일이 달라졌으면 좋겠어요?"
+      ],
+      [
+       "user",
+       null,
+       "당황했고 내가 무시당한 것 같아 서운했어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "I'm starting to get a clearer picture. What would you like to be different from now on?"
+      ],
+      [
+       "user",
+       null,
+       "다음에는 일정이 바뀌면 미리 알려 주시면 좋겠어요."
+      ],
+      [
+       "assistant",
+       "question",
+       "Thank you for telling me. What did you do at that moment?"
+      ]
+     ],
+     "practice": [
+      [
+       "assistant",
+       "partner",
+       "What's up? I have a minute.",
+       ""
+      ],
+      [
+       "user",
+       null,
+       "어제 회의 일정이 갑자기 바뀌었을 때 저는 당황했어요. 다음에는 미리 알려 주실 수 있을까요?",
+       ""
+      ],
+      [
+       "assistant",
+       "partner",
+       "I'm worried that doing this will affect other things.",
+       ""
+      ]
+     ],
+     "persona": {
+      "roleLabel": "팀장님",
+      "badge": "Daon · playing 팀장님 · practice",
+      "scene": "A moment when there is a little time to talk",
+      "goal": "Ask 팀장님 for one specific change",
+      "difficulty": "normal",
+      "partner": "original",
+      "emotion": "listening",
+      "turnCount": 1,
+      "maxTurns": 20,
+      "ended": null
+     },
+     "setup": [
+      "Ask 팀장님 for one specific change",
+      "Tell 팀장님 how I felt, using an 'I' statement",
+      "Ask about 팀장님's side first, then share my story"
+     ]
+    }
+   }
+  ],
+  "hook_calls": []
+ }
+}

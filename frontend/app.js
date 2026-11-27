@@ -10,6 +10,12 @@ function guide(){return guideScreens.includes(screen)?`<aside class="guide" aria
 // 지구본 모양 언어 아이콘(로그인 화면의 언어 버튼과 마이페이지의 언어 설정)
 const globeIcon='<svg class="globe-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M4.8 7.5h14.4M4.8 16.5h14.4"/></svg>';
 let screen='login',account=null,active=null,sessions=[],config={},drafts={},forms={},concern='',errorMessage='',busy=false,menuOpen=false,languageOpen=false;
+// 언어 설정: 계정 저장이 실패하면 고른 언어를 남겨 다시 시도한다(languagePending). 저장되면 확인 카드를 보여 준다.
+let languagePending=null,languageNotice=false;
+// 상담 신청(나의 대화 카드 또는 하단 탭에서 진입)과 상담사 화면. 서버 데이터는 화면에 들어올 때 새로 받는다.
+const freshCounseling=()=>({centers:[],center:null,eligible:[],preselect:null,selected:null,preferred:i18n.lang(),applyKey:null,applied:null});
+let counseling=freshCounseling(),admin=null,adminFilter='ALL',adminApplications=[],adminDetail=null;
+const adminScreens=['admin-login','admin-list','admin-detail'];
 let trail=[],saveTimer,autoSavePaused=false,saveNote='',queue=Promise.resolve(),creationKey=null;
 // AI 연결: 시작 전 동의, 위기 화면의 지원 대화, 연습 목표 고르기는 화면에만 두는 입력이다.
 const freshConsent=()=>({transfer:false,sensitive:false,redact:''});
@@ -32,11 +38,23 @@ async function api(path,data,method='POST',requestKey){
   const result=await response.json();
   if(!response.ok){const error=new Error(result.error?.message||t('error.request'));error.code=result.error?.code;error.crisis=result.error?.crisis||null;
     if(result.data?.sessionId){active=result.data;error.saved=true;}
-    if(response.status===401&&account){account=null;active=null;drafts={};screen='login';trail=[];}
+    if(response.status===401&&path.startsWith('/admin/')){if(path!=='/admin/auth/login'){admin=null;screen='admin-login';}}
+    else if(response.status===401&&account){account=null;active=null;drafts={};screen='login';trail=[];}
     throw error;
   }
   return result.data;
 }
+// 2026.11.24 / Nov 24, 2026
+function formatDate(value){const date=new Date(value);if(Number.isNaN(date.getTime()))return '';
+  return i18n.lang()==='en'?date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):`${date.getFullYear()}.${String(date.getMonth()+1).padStart(2,'0')}.${String(date.getDate()).padStart(2,'0')}`;}
+async function loadCounseling(){
+  const [centers,eligible]=await Promise.all([api('/counseling-centers'),api('/me/counseling/eligible-conversations')]);
+  counseling={...counseling,centers,eligible};
+  if(!eligible.some(item=>item.sessionId===counseling.preselect))counseling.preselect=null;
+}
+async function loadAdminList(){adminApplications=await api('/admin/counseling/applications'+(adminFilter==='ALL'?'':`?status=${adminFilter}`));}
+// 계정에 저장된 앱 언어를 적용한다(로그인·회원가입·앱 시작). 다른 기기에서 바꾼 언어도 따른다.
+function useAccountLanguage(){if(account?.appLanguage&&account.appLanguage!==i18n.lang())i18n.set(account.appLanguage);}
 function route(){history.replaceState(null,'',active && (steps.includes(screen)||['transcript','report'].includes(screen))?`#session/${active.sessionId}/${screen}`:`#${screen}`);}
 function setActive(value,restoreDrafts=false){if(value?.sessionId!==active?.sessionId){restartPractice=false;practiceChoice=freshChoice();supportDraft='';}active=value;if(restoreDrafts){drafts=structuredClone(value.drafts||{});autoSavePaused=false;}updateSaveStatus();}
 function updateSaveStatus(){const node=document.getElementById('save-status');if(node&&steps.includes(screen))node.innerHTML=escape(saveNote||(active?t('save.last',{time:new Date(active.updatedAt).toLocaleTimeString(i18n.locale())}):''))+(autoSavePaused?button('save-draft',t('save.retry'),'small'):'');}
@@ -65,7 +83,11 @@ async function navigate(target,remember=true){
     if(target==='practice'&&active.practice.finished)await command('practice/start');
     if(active.currentStep!==target)await command('state',{step:target,draft:drafts[target]||{}},'PATCH');
   }
-  if(target==='home')sessions=await api('/sessions');if(remember)trail.push(previous);
+  if(target==='home')sessions=await api('/sessions');
+  if(target==='counseling')await loadCounseling();
+  if(target==='admin-list')await loadAdminList();  // 목록으로 돌아오면 고른 필터로 다시 조회한다
+  if(remember)trail.push(previous);
+  if(previous==='language'){languagePending=null;languageNotice=false;}  // 저장하지 못한 선택은 나가면 취소한다
   screen=target;menuOpen=false;errorMessage='';errorCrisis=null;route();render();window.scrollTo(0,0);
 }
 function renderMessages(messages){
@@ -125,6 +147,7 @@ function crisisContent(session){
 const careNotice=session=>session.ai?.safety?.careNotice?`<p class="care-notice" role="note">${escape(session.ai.safety.careNotice)}</p>`:'';
 function sessionCard(session, featured = false) {
   const completed = session.status === 'completed';
+  const report = completed && session.counseling?.report, application = completed && session.counseling?.application;
   const sessionAttribute = `data-session="${escape(session.sessionId)}"`;
   const preview = session.initialConcern?.trim();
   const index = completed ? journey.length - 1 : journey.indexOf(session.currentStep);
@@ -138,9 +161,12 @@ function sessionCard(session, featured = false) {
       <div class="stage-track" aria-hidden="true">${journey.map((_, i) => `<i class="${i < index || completed ? 'passed' : i === index ? 'current' : ''}"></i>`).join('')}</div>
     </div>
     ${!featured && preview && preview !== session.title.trim() ? `<p class="hint session-preview">${escape(preview)}</p>` : ''}
-    <div class="session-actions">
-      ${button('open', completed ? t('card.view') : t('card.continue'), featured ? 'secondary' : 'small secondary', sessionAttribute)}
-      ${completed ? button('report',t('card.report'),'small text',sessionAttribute) : ''}
+    ${application ? `<p class="card-status">${escape(t('card.applied', {center: application.centerName}))}<br>${escape(t('card.appliedOn', {date: formatDate(application.submittedAt)}))}</p>`
+      : report ? `<p class="card-status">${t('card.reportReady')}</p>` : ''}
+    <div class="session-actions${report ? ' stacked' : ''}">
+      ${report && !application ? button('apply-card', t('card.apply'), 'primary', sessionAttribute) : ''}
+      ${button('open', completed ? t('card.view') : t('card.continue'), featured || report ? 'secondary' : 'small secondary', sessionAttribute)}
+      ${completed ? button('report', report ? t('card.viewReport') : t('card.report'), report ? 'secondary' : 'small text', sessionAttribute) : ''}
       ${button('delete-session',t('card.delete'),'small text delete-session',sessionAttribute)}
     </div>
   </article>`;
@@ -183,13 +209,15 @@ function authContent(signup) {
   <div class="actions auth-actions">
     <button type="submit" form="auth-form" class="primary">${signup ? t('auth.signup') : t('auth.login')}</button>
     ${go(signup ? 'login' : 'signup',signup ? t('auth.toLogin') : t('auth.toSignup'),'text')}
+    ${signup ? '' : go('admin-login', t('admin.entry'), 'text admin-entry')}
   </div>`;
 }
 
+// 하단 메뉴: 나의 대화 · 상담 신청 · 마이페이지(Figma 교수님 피드백 목업의 아이콘)
 function mainTabs() {
-  return `<nav class="main-tabs" aria-label="${t('tabs.label')}">${[['home', t('screen.home'), 'chat'], ['me', t('screen.me'), 'person']]
-    .map(([target, label, icon]) => `<button type="button" data-go="${target}"${screen === target ? ' aria-current="page"' : ''}>
-      <span class="tab-icon tab-${icon}" aria-hidden="true"></span><span>${label}</span>
+  return `<nav class="main-tabs" aria-label="${t('tabs.label')}">${[['home', 'go', 'chat'], ['counseling', 'action', 'counseling'], ['me', 'go', 'person']]
+    .map(([target, kind, icon]) => `<button type="button" ${kind === 'go' ? `data-go="${target}"` : 'data-action="open-counseling"'}${screen === target ? ' aria-current="page"' : ''}>
+      <img class="tab-icon" src="/icons/tab-${icon}.svg" width="20" height="20" alt=""><span>${t('tabs.' + (target === 'counseling' ? 'counseling' : target))}</span>
     </button>`).join('')}</nav>`;
 }
 function clarificationContent(session, alerts, saveStatus, modeBadge) {
@@ -351,25 +379,130 @@ function content(){
     <div><h2>${escape(account.name)}</h2><p class="hint">${escape(account.email)}</p></div>
   </div>
   <div class="home-group"><h2>${t('me.settings')}</h2>
-    <div class="settings-list">
-      ${go('profile',t('screen.profile'))}${go('password',t('screen.password'))}
-      ${go('language',`${globeIcon}<span>${t('screen.language')}</span><small>${i18n.name(i18n.lang())}</small>`,'language-row')}
-      ${go('logout',t('screen.logout'))}
-    </div>
+    <div class="settings-list">${go('language',`${globeIcon}<span>${t('screen.language')}</span><small>${i18n.name(i18n.lang())}</small>`,'language-row')}</div>
+    <div class="settings-list">${go('profile',t('screen.profile'))}${go('password',t('screen.password'))}${go('logout',t('screen.logout'))}</div>
     ${go('withdrawal',t('screen.withdrawal'),'text danger')}
   </div>`;
   if(screen==='profile')return `<div class="intro"><h2>${t('profile.title')}</h2><p class="hint">${t('profile.hint')}</p></div><form id="profile-form">${input('name',t('field.name'),'text',account.name,'','name')}${input('email',t('field.email'),'email',account.email,'','email')}</form><div class="actions">${button('profile-save',t('common.saveChanges'),'primary')}</div>`;
   if(screen==='password')return `<div class="intro"><h2>${t('password.title')}</h2></div><form id="password-form">${input('currentPassword',t('field.currentPassword'),'password','','','current-password')}${input('newPassword',t('field.newPassword'),'password','',t('field.minLength',{n:config.passwordMinLength||8}),'new-password')}${input('passwordConfirmation',t('field.newPasswordConfirm'),'password','','','new-password')}</form><div class="actions">${button('password-save',t('password.submit'),'primary')}</div>`;
   if(screen==='logout')return `<div class="intro"><h2>${t('logout.title')}</h2><p class="hint">${t('logout.hint')}</p></div><div class="actions">${go('me',t('common.cancel'))}${button('logout',t('screen.logout'),'primary')}</div>`;
   if(screen==='withdrawal')return `<div class="intro"><h2>${t('withdrawal.title')}</h2><p class="hint">${t('withdrawal.hint')}</p></div><p class="hint">${t('withdrawal.external')}</p><div class="actions">${go('me',t('common.cancel'))}${button('withdraw',t('withdrawal.submit'),'danger')}</div>`;
-  if(screen==='language')return `<div class="intro"><h2>${t('screen.language')}</h2><p class="hint">${t('language.hint')}</p></div>${languageOptions('language-options')}`;
+  if(screen==='language')return languageContent();
   if(screen==='report')return reportEditor.content();
+  if(screen==='counseling')return counselingContent();
+  if(screen==='center')return centerContent();
+  if(screen==='apply')return applyContent();
+  if(screen==='applied')return appliedContent();
+  if(screen==='admin-login')return adminLoginContent();
+  if(screen==='admin-list')return adminListContent();
+  if(screen==='admin-detail')return adminDetailContent();
   return '';
 }
 // 두 언어를 각 언어 이름으로 보여 준다. 누르면 바로 바뀐다(로그인 화면의 지구본 메뉴, 마이페이지 언어 설정).
 function languageOptions(cls, id = '') {
   return `<div class="${cls}"${id ? ` id="${id}"` : ''} role="group" aria-label="${escape(t('screen.language'))}">${i18n.LANGUAGES.map(({code, name}) =>
     `<button type="button" data-action="set-language" data-language="${code}" lang="${code}" aria-pressed="${i18n.lang() === code}">${name}</button>`).join('')}</div>`;
+}
+// 마이페이지 언어 설정: 누르면 계정에 저장하고 바로 바꾼다. 저장에 실패하면 지금 언어를 유지한 채 고른 값을 남긴다.
+function languageContent() {
+  const chosen = languagePending || i18n.lang();
+  return `<div class="intro"><h2>${t('language.title')}</h2><p class="hint">${t('language.subtitle')}</p></div>
+    <div class="card language-card" role="group" aria-label="${escape(t('screen.language'))}">${i18n.LANGUAGES.map(({code, name}) =>
+      `<button type="button" class="language-choice" data-action="set-language" data-language="${code}" lang="${code}" aria-pressed="${chosen === code}"><span class="radio-dot" aria-hidden="true"></span>${name}</button>`).join('')}</div>
+    ${languagePending ? `<div class="panel language-failed" role="alert"><p>${t('language.failed')}</p>${button('language-retry', t('language.retry'), 'small secondary')}</div>` : ''}
+    ${languageNotice ? `<section class="card language-updated" role="status"><h3>${t('language.updated')}</h3><p>${t('language.updatedCopy')}</p>${button('language-ok', t('common.ok'), 'secondary')}</section>` : ''}
+    <p class="hint">${t('language.note')}</p>`;
+}
+
+// ---- 상담 신청: 센터 목록 → 센터 상세 → 리포트 선택·한국어 미리보기 → 확인 창 → 제출 완료
+const languageTags = codes => `<div class="tags">${codes.map(code => `<span class="tag">${t('language.' + code)}</span>`).join('')}</div>`;
+function reportPreview(report) {
+  return `<section class="card report-sheet" lang="ko"><h3>${escape(report.title)}</h3>${report.sections.map(item =>
+    `<h4>${escape(item.heading)}</h4><p>${escape(item.text)}</p>`).join('')}</section>`;
+}
+function counselingContent() {
+  const selected = counseling.eligible.find(item => item.sessionId === counseling.preselect);
+  return `<div class="intro"><h2>${t('counsel.findTitle')}</h2><p class="hint">${t('counsel.findCopy')}</p></div>
+    ${selected ? `<p class="panel selected-chat">${escape(t('counsel.selectedChat', {title: selected.title}))}</p>` : ''}
+    ${counseling.centers.length ? counseling.centers.map(center => `<article class="card center-card">
+      <div class="card-heading"><h3>${escape(center.name)}</h3>${center.sample ? `<span class="tag">${t('counsel.sample')}</span>` : ''}</div>
+      <p class="hint">${escape(center.region)} · ${escape(center.modes)}</p>
+      ${languageTags(center.languages)}
+      ${button('center-open', t('counsel.viewCenter'), 'secondary', `data-center="${escape(center.id)}"`)}
+    </article>`).join('') : `<div class="empty">${t('counsel.noCenters')}</div>`}
+    <p class="hint footnote">${t('counsel.sampleNote')}</p>`;
+}
+function centerContent() {
+  const center = counseling.center;
+  if (!center) return '';
+  return `<section class="card center-summary">
+      ${center.sample ? `<span class="tag">${t('counsel.sampleCenter')}</span>` : ''}
+      <h2>${escape(center.name)}</h2><p>${escape(center.region)} · ${escape(center.modes)}</p>${languageTags(center.languages)}
+    </section>
+    <section class="card center-info"><h3>${t('counsel.intro')}</h3><p>${escape(center.intro)}</p></section>
+    <section class="card center-info"><h3>${t('counsel.guide')}</h3><p>${escape(center.guide)}</p></section>
+    ${center.accepting ? '' : `<p class="hint" role="note">${t('counsel.closed')}</p>`}
+    <div class="actions">${button('center-apply', t('counsel.apply'), 'primary', center.accepting ? '' : 'disabled')}</div>`;
+}
+function applyContent() {
+  const center = counseling.center, items = counseling.eligible;
+  if (!center) return '';
+  if (!items.length) return `<div class="intro"><h2>${t('apply.title')}</h2></div><div class="empty">${t('apply.empty')}</div>
+    <div class="actions">${go('home', t('applied.home'), 'secondary')}</div>`;
+  const chosen = items.find(item => item.sessionId === counseling.selected);
+  return `<div class="intro"><h2>${t('apply.title')}</h2><p class="hint">${t('apply.copy')}</p></div>
+    <section class="card apply-center"><span class="hint">${t('apply.selectedCenter')}</span><strong>${escape(center.name)}</strong>${center.sample ? `<span class="hint">${t('counsel.sampleCenter')}</span>` : ''}</section>
+    <h3 class="section-label" id="apply-chats">${t('apply.chooseChat')}</h3>
+    <div class="apply-options" role="group" aria-labelledby="apply-chats">${items.map(item =>
+      `<button type="button" class="apply-option" data-action="apply-pick" data-session="${escape(item.sessionId)}" aria-pressed="${item.sessionId === counseling.selected}"><span class="radio-dot" aria-hidden="true"></span><span><strong>${escape(item.title)}</strong><small>${escape(t('apply.completedOn', {date: formatDate(item.completedAt)}))}</small></span></button>`).join('')}</div>
+    <p class="hint">${t('apply.pickHint')}</p>
+    <div class="difficulty"><span id="preferred-label">${t('apply.preferred')}</span><div class="chips two" role="group" aria-labelledby="preferred-label">${['ko', 'en'].map(code =>
+      `<button type="button" class="chip" data-action="apply-language" data-language="${code}" aria-pressed="${counseling.preferred === code}">${t('language.' + code)}</button>`).join('')}</div></div>
+    <h3 class="section-label">${t('apply.previewTitle')}</h3>
+    ${chosen ? reportPreview(chosen.report) : `<div class="empty">${t('apply.noPreview')}</div>`}
+    <div class="actions">${button('apply-submit', t('apply.submit'), 'primary', chosen ? '' : 'disabled')}</div>
+    <p class="hint">${t('apply.koreanNote')}</p>`;
+}
+function appliedContent() {
+  const done = counseling.applied;
+  return `<section class="card applied-card" role="status"><span class="tag tag-blue">${t('applied.tag')}</span>
+    <h2>${t('applied.title')}</h2><p>${t('applied.copy')}</p>
+    ${done ? `<p class="hint">${escape(done.centerName)} · ${escape(formatDate(done.submittedAt))}</p>` : ''}
+    ${go('home', t('applied.home'), 'secondary')}</section>`;
+}
+
+// ---- 상담사(상담센터 관리자): 로그인 → 소속 센터의 신청 목록(상태 필터) → 신청 상세(제출 당시 한국어 리포트)
+const statusTag = status => `<span class="tag${status === 'NEW' ? ' tag-blue' : ''}">${t('admin.status.' + status)}</span>`;
+function adminLoginContent() {
+  return `<div class="intro"><h2>${t('admin.loginTitle')}</h2><p class="hint">${t('admin.loginCopy')}</p></div>
+    <form id="admin-form">${input('email', t('field.email'), 'email', '', t('field.emailPlaceholder'), 'username')}${input('password', t('field.password'), 'password', '', t('field.passwordPlaceholder'), 'current-password')}</form>
+    <div class="actions"><button type="submit" form="admin-form" class="primary">${t('auth.login')}</button>${go('login', t('admin.toUser'), 'secondary')}</div>`;
+}
+function adminListContent() {
+  return `<div class="intro"><h2>${t('admin.listTitle')}</h2><p class="hint">${t('admin.listCopy')}</p>
+      ${admin ? `<p class="hint">${escape(admin.centerName)} · ${escape(admin.name)}</p>` : ''}</div>
+    <div class="tags filter-tags" role="group" aria-label="${escape(t('admin.filter'))}">${['ALL', 'NEW', 'REVIEWED'].map(value =>
+      `<button type="button" class="tag-button" data-action="admin-filter" data-filter="${value}" aria-pressed="${adminFilter === value}">${t('admin.filter.' + value)}</button>`).join('')}</div>
+    ${adminApplications.length ? adminApplications.map(item => `<article class="card application-card">
+      <div class="card-heading"><h3>${escape(item.applicantName)}</h3>${statusTag(item.status)}</div>
+      <p>${escape(t('admin.preferred', {language: t('language.' + item.preferredLanguage)}))}</p>
+      <p>${escape(t('admin.submitted', {date: formatDate(item.submittedAt)}))}</p>
+      ${button('admin-open', t('admin.view'), 'secondary', `data-application="${escape(item.id)}"`)}
+    </article>`).join('') : `<div class="empty">${t('admin.empty')}</div>`}`;
+}
+function adminDetailContent() {
+  const item = adminDetail;
+  if (!item) return '';
+  return `<section class="card application-card">
+      <div class="card-heading"><h2>${escape(item.applicantName)}</h2>${statusTag(item.status)}</div>
+      <p>${escape(t('admin.preferred', {language: t('language.' + item.preferredLanguage)}))}</p>
+      <p>${escape(t('admin.submitted', {date: formatDate(item.submittedAt)}))}</p>
+      ${item.reviewedAt ? `<p class="hint">${escape(t('admin.reviewed', {date: formatDate(item.reviewedAt), name: item.reviewedBy || ''}))}</p>` : ''}
+    </section>
+    <h3 class="section-label">${t('admin.reportTitle')}</h3>
+    ${reportPreview(item.report)}
+    <p class="hint">${escape(t('admin.version', {version: item.reportVersion}))}</p>
+    <div class="actions">${item.status === 'REVIEWED' ? '' : button('admin-review', t('admin.review'), 'primary')}${go('admin-list', t('admin.back'), 'secondary')}</div>`;
 }
 function languagePicker() {
   const label = `${t('language.button')} · ${i18n.name(i18n.lang())}`;
@@ -400,9 +533,10 @@ function render(){
   app.classList.toggle('feedback-shell', isFeedback);
   app.classList.toggle('practice-shell', isPractice);
   app.classList.toggle('reflection-shell', screen === 'reflection' && !crisis);
-  const hasTabs = account && ['home','me'].includes(screen);
+  const hasTabs = account && ['home','counseling','me'].includes(screen);
   app.classList.toggle('has-main-tabs', Boolean(hasTabs));
-  const showBack = !['home','login'].includes(screen) && (screen !== 'me' || trail.at(-1) !== 'home');
+  const tabScreens = ['home','counseling','me'];
+  const showBack = !['home','login','admin-list'].includes(screen) && (!tabScreens.includes(screen) || !tabScreens.includes(trail.at(-1)));
   const showMenu = account && ['summary','practice','reflection','feedback','transcript','report'].includes(screen);
   const screenStyle = crisis ? 'crisis-screen' : ({
     home:'home-screen', login:'auth-screen', signup:'auth-screen',
@@ -423,6 +557,7 @@ function render(){
       ${showBack ? button('back','‹','back',`aria-label="${t('header.back')}"`) : ''}
       <h1>${t('screen.' + screen)}</h1>
       ${showLanguage ? languagePicker() : ''}
+      ${admin && ['admin-list','admin-detail'].includes(screen) ? button('admin-logout', t('admin.logout'), 'small text') : ''}
       ${isPractice ? button('practice-finish',t('practice.finish'),'small text') : ''}
       ${showMenu ? button('menu','···','menu-button',`aria-label="${t('header.more')}" aria-expanded="${menuOpen}"`) : ''}
       ${menuOpen ? `<nav class="menu" id="menu" aria-label="${t('header.menu')}">${go('home',t('common.home'))}${go('me',t('menu.me'))}</nav>` : ''}
@@ -436,7 +571,7 @@ function render(){
     </section>
     ${isClarification || isPractice || isFeedback ? '' : saveStatus}
     ${hasTabs ? mainTabs() : ''}`;
-  app.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();run(()=>act(screen==='signup'||screen==='login'?'auth':screen==='profile'?'profile-save':'password-save'));}));
+  app.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{event.preventDefault();run(()=>act(screen==='signup'||screen==='login'?'auth':screen==='admin-login'?'admin-login':screen==='profile'?'profile-save':'password-save'));}));
   if (isFeedback) feedbackCard.mount(app.querySelector('.feedback-screen'), active.feedback);
   if(busy)app.querySelectorAll('button,input,textarea').forEach(node=>node.disabled=true);updateSaveStatus();
   const log = app.querySelector('.clarification-log');
@@ -460,24 +595,54 @@ async function act(action,target){
   if(action==='reload-session'){const dirty=steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{});if(dirty&&!window.confirm(t('confirm.reload')))return;setActive(await api(`/sessions/${active.sessionId}`),true);return;}
   if(action==='menu'){menuOpen=!menuOpen;render();return;}
   if(action==='language-menu'){languageOpen=!languageOpen;focusAfterRender=languageOpen?'#language-menu [aria-pressed="true"]':'[data-action="language-menu"]';return;}
-  if(action==='set-language'){
-    const code=target.dataset.language,fromMenu=languageOpen;languageOpen=false;
-    focusAfterRender=fromMenu?'[data-action="language-menu"]':'.language-options [aria-pressed="true"]';
+  if(action==='set-language'||action==='language-retry'){
+    const code=action==='language-retry'?languagePending:target.dataset.language,fromMenu=languageOpen;languageOpen=false;
+    focusAfterRender=fromMenu?'[data-action="language-menu"]':'.language-card [aria-pressed="true"]';
+    if(!code||(code===i18n.lang()&&!languagePending))return;
+    if(account&&code!==account.appLanguage){
+      // 로그인했으면 계정에 먼저 저장한다. 실패하면 지금 언어를 그대로 쓰고, 고른 값을 남겨 다시 시도하게 한다
+      languagePending=code;languageNotice=false;
+      const saved=await api('/me/preferences/language',{appLanguage:code},'PATCH');
+      account={...account,appLanguage:saved.appLanguage};
+    }
+    languagePending=null;
     if(code===i18n.lang())return;
-    i18n.set(code);saveNote='';
+    i18n.set(code);saveNote='';languageNotice=screen==='language';
     // 서버가 만드는 표시값(연습 배지·난이도·안내 문구)도 새 언어로 다시 받는다. 쓰던 입력은 그대로 둔다.
     if(active){const id=active.sessionId;await serialize(async()=>{if(active?.sessionId===id)setActive(await api(`/sessions/${encodeURIComponent(id)}`));});}
     return;
   }
-  if(action==='back'){if(menuOpen){menuOpen=false;render();return;}if(!trail.length&&!account){history.back();return;}const destination=screen==='concern'?'home':trail.pop()||(account?'home':'login');if(screen==='concern'){concern='';creationKey=null;}await navigate(destination,false);return;}
-  if(action==='auth'){const data=formData('auth-form');if(!data)return;if(screen==='signup'&&data.password!==data.passwordConfirmation)throw new Error(t('error.passwordMismatch'));account=await api(`/auth/${screen==='signup'?'sign-up':'login'}`,data);forms={};active=null;drafts={};await navigate('home');return;}
+  if(action==='language-ok'){languageNotice=false;return;}
+  if(action==='back'){if(menuOpen){menuOpen=false;render();return;}if(!trail.length&&!account&&!adminScreens.includes(screen)){history.back();return;}const destination=screen==='concern'?'home':trail.pop()||(account?'home':'login');if(screen==='concern'){concern='';creationKey=null;}await navigate(destination,false);return;}
+  if(action==='auth'){const data=formData('auth-form');if(!data)return;if(screen==='signup'&&data.password!==data.passwordConfirmation)throw new Error(t('error.passwordMismatch'));account=await api(`/auth/${screen==='signup'?'sign-up':'login'}`,data);useAccountLanguage();forms={};active=null;drafts={};counseling=freshCounseling();await navigate('home');return;}
   if(action==='new'){concern='';creationKey=null;await navigate('concern');active=null;drafts={};return;}
   if(action==='open'){await openSession(target.dataset.session);return;}
   if(action==='report'){
     const selected = await api('/sessions/' + encodeURIComponent(target.dataset.session));
-    setActive(selected, true); reportEditor.open(selected); await navigate('report'); return;
+    // 리포트 작성을 마친 대화는 저장한 리포트를 먼저 보여 준다
+    const saved = selected.counseling?.report ? await api('/sessions/' + encodeURIComponent(selected.sessionId) + '/counseling-report') : null;
+    setActive(selected, true); reportEditor.open(selected, saved); await navigate('report'); return;
   }
+  if(action==='report-apply'){counseling={...freshCounseling(),preselect:active.sessionId};await navigate('counseling');return;}
   if(action.startsWith('report-')) { await reportEditor.act(action,active); return; }
+  // 상담 신청: 하단 탭에서는 대화를 직접 고르고, 대화 카드·리포트에서 들어오면 그 대화를 미리 고른다
+  if(action==='open-counseling'){counseling=freshCounseling();if(screen==='counseling')await loadCounseling();else await navigate('counseling');return;}
+  if(action==='apply-card'){counseling={...freshCounseling(),preselect:target.dataset.session};await navigate('counseling');return;}
+  if(action==='center-open'){counseling.center=await api('/counseling-centers/'+encodeURIComponent(target.dataset.center));await navigate('center');return;}
+  if(action==='center-apply'){
+    counseling.eligible=await api('/me/counseling/eligible-conversations');
+    counseling.selected=counseling.eligible.some(item=>item.sessionId===counseling.preselect)?counseling.preselect:null;
+    counseling.preferred=i18n.lang();counseling.applyKey=null;await navigate('apply');return;
+  }
+  if(action==='apply-pick'){counseling.selected=target.dataset.session;counseling.applyKey=null;return;}
+  if(action==='apply-language'){counseling.preferred=target.dataset.language;counseling.applyKey=null;return;}
+  if(action==='apply-submit'){openApplyDialog();return;}
+  // 상담사 화면
+  if(action==='admin-login'){const data=formData('admin-form');if(!data)return;admin=await api('/admin/auth/login',data);forms={};adminFilter='ALL';trail=[];await navigate('admin-list',false);return;}
+  if(action==='admin-filter'){adminFilter=target.dataset.filter;await loadAdminList();return;}
+  if(action==='admin-open'){adminDetail=await api('/admin/counseling/applications/'+encodeURIComponent(target.dataset.application));await navigate('admin-detail');return;}
+  if(action==='admin-review'){adminDetail={...adminDetail,...await api(`/admin/counseling/applications/${encodeURIComponent(adminDetail.id)}/status`,{status:'REVIEWED'},'PATCH')};return;}
+  if(action==='admin-logout'){await api('/admin/auth/logout',{});admin=null;adminApplications=[];adminDetail=null;adminFilter='ALL';trail=[];screen='admin-login';route();return;}
   if(action==='create'){if(!concern.trim())return;if(config.consentRequired&&!consentGiven())throw new Error(t('error.consent'));creationKey||=key();setActive(await api('/sessions',{initialConcern:concern,...(config.consentRequired?consentPayload():{})},'POST',creationKey),true);creationKey=null;consentDraft=freshConsent();drafts={};trail.push('home');screen='clarification';route();await command('clarification/questions');return;}
   if(action==='consent-give'){await command('consent',consentPayload());consentDraft=freshConsent();return;}
   if(action==='support'){const value=supportDraft;if(!value.trim())return;await command('support/messages',{content:value});supportDraft='';return;}
@@ -504,7 +669,7 @@ async function act(action,target){
   if(action==='complete'){await command('complete');await navigate('home');return;}
   if(action==='profile-save'){const data=formData('profile-form');if(data){account=await api('/me',data,'PATCH');forms.profile={};await navigate('me');}return;}
   if(action==='password-save'){const data=formData('password-form');if(data){await api('/me/password',data);forms.password={};await navigate('me');}return;}
-  if(action==='logout'){await api('/auth/logout',{});account=null;active=null;drafts={};forms={};sessions=[];trail=[];screen='login';route();return;}
+  if(action==='logout'){await api('/auth/logout',{});account=null;active=null;drafts={};forms={};sessions=[];trail=[];counseling=freshCounseling();screen='login';route();return;}
   if(action==='withdraw'){if(!window.confirm(t('confirm.withdraw')))return;await api('/me',{confirmation:'DELETE'},'DELETE');account=null;active=null;drafts={};forms={};sessions=[];trail=[];screen='login';route();}
 }
 async function run(fn, action){
@@ -544,6 +709,51 @@ async function run(fn, action){
   }
 }
 window.visualViewport?.addEventListener('resize', () => fitClarificationViewport());
+
+// 상담 신청 확인 창: '돌아가기'는 선택을 그대로 두고 닫는다. 실패하면 선택과 요청 키를 유지해 다시 보낸다.
+const applyDialog = document.getElementById('apply-dialog');
+const submitApply = applyDialog.querySelector('[data-submit]');
+const backApply = applyDialog.querySelector('[data-back]');
+function openApplyDialog() {
+  const chosen = counseling.eligible.find(item => item.sessionId === counseling.selected);
+  if (!chosen || !counseling.center || applyDialog.open) return;
+  counseling.applyKey ||= key();  // 같은 선택을 다시 보내면 같은 키: 응답이 끊겨도 신청은 한 건
+  applyDialog.querySelector('#apply-dialog-description').textContent = t('apply.confirmCopy', {center: counseling.center.name});
+  applyDialog.querySelector('[role="alert"]').textContent = '';
+  applyDialog.showModal();
+}
+backApply.addEventListener('click', () => applyDialog.close());
+applyDialog.addEventListener('cancel', event => { if (submitApply.disabled) event.preventDefault(); });
+submitApply.addEventListener('click', async () => {
+  const chosen = counseling.eligible.find(item => item.sessionId === counseling.selected);
+  if (submitApply.disabled || !applyDialog.open || !chosen) return;
+  submitApply.disabled = backApply.disabled = true;
+  submitApply.textContent = t('apply.submitting');
+  applyDialog.querySelector('[role="alert"]').textContent = '';
+  try {
+    counseling.applied = await api('/me/counseling/applications', {sessionId: chosen.sessionId, centerId: counseling.center.id,
+      reportVersion: chosen.report.version, preferredLanguage: counseling.preferred}, 'POST', counseling.applyKey);
+    counseling.applyKey = null;
+    applyDialog.close();
+    trail.push(screen); screen = 'applied'; errorMessage = ''; route(); render();
+  } catch (error) {
+    if (!account || ['REPORT_CHANGED', 'ALREADY_APPLIED', 'REPORT_NOT_FOUND', 'CENTER_NOT_ACCEPTING'].includes(error.code)) {
+      // 미리 본 리포트가 바뀌었거나 더 낼 수 없다: 최신 리포트를 다시 받아 확인하게 한다
+      applyDialog.close();
+      counseling.applyKey = null;
+      if (account) {
+        try { counseling.eligible = await api('/me/counseling/eligible-conversations'); } catch { /* 아래 오류 안내로 충분하다 */ }
+        if (!counseling.eligible.some(item => item.sessionId === counseling.selected)) counseling.selected = null;
+      }
+      errorMessage = error.message; render();
+    } else {
+      applyDialog.querySelector('[role="alert"]').textContent = error.message;
+    }
+  } finally {
+    submitApply.disabled = backApply.disabled = false;
+    submitApply.textContent = t('apply.confirmSubmit');
+  }
+});
 
 const deleteDialog = document.getElementById('delete-dialog');
 const confirmDelete = deleteDialog.querySelector('[data-confirm]');
@@ -654,4 +864,10 @@ window.addEventListener('beforeunload',event=>{if(active&&steps.includes(screen)
 window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);if(!active||active.status==='completed'||!steps.includes(screen)||autoSavePaused)return;if(JSON.stringify(active.drafts[screen]||{})===JSON.stringify(drafts[screen]||{}))return;
   fetch(`/api/v1/sessions/${active.sessionId}/state`,{method:'PATCH',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','X-Daon-Request':'1','X-Daon-Language':i18n.lang()},body:JSON.stringify({step:screen,draft:drafts[screen]||{},expectedVersion:active.version})}).catch(()=>{});
 });
-(async()=>{try{config=await api('/config');account=await api('/me');sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);if(location.hash.endsWith('/report') && active.status==='completed'){reportEditor.open(active);screen='report';}else screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();
+(async()=>{try{config=await api('/config');
+  if(location.hash.startsWith('#admin')){  // 상담사 화면은 상담사 세션으로만 연다
+    try{admin=await api('/admin/me');await loadAdminList();screen='admin-list';}
+    catch(error){admin=null;screen='admin-login';if(!['ADMIN_AUTH_REQUIRED','COUNSELOR_INACTIVE'].includes(error.code))errorMessage=error.message;}
+    route();render();return;
+  }
+  account=await api('/me');useAccountLanguage();sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);if(location.hash.endsWith('/report') && active.status==='completed'){reportEditor.open(active,active.counseling?.report?await api(`/sessions/${active.sessionId}/counseling-report`):null);screen='report';}else screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();

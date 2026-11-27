@@ -25,6 +25,15 @@
   <main id="app" class="app-shell" aria-label="다온 AI 대화 연습" data-i18n-label="app.label">
     <div class="loading-scene" role="status" aria-live="polite"><div class="loading-character"><img src="/image.png" alt=""></div><p class="loading-title" data-i18n="loading.title">잠시만 기다려 주세요</p><p class="loading-copy" data-i18n="loading.copy">대화를 준비하고 있어요.</p><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
   </main>
+  <dialog id="apply-dialog" aria-labelledby="apply-dialog-title" aria-describedby="apply-dialog-description">
+    <h2 id="apply-dialog-title" data-i18n="apply.confirmTitle">상담 신청을 제출할까요?</h2>
+    <p id="apply-dialog-description"></p>
+    <p class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" data-submit class="primary" data-i18n="apply.confirmSubmit">제출하기</button>
+      <button type="button" data-back class="secondary" data-i18n="apply.confirmBack">돌아가기</button>
+    </div>
+  </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
     <h2 id="delete-title" data-i18n="delete.title">이 대화를 삭제할까요?</h2>
     <p id="delete-description"><strong id="delete-session-title"></strong><span data-i18n="delete.description"> 대화와 연습 기록, 피드백을 함께 삭제해요.</span></p>

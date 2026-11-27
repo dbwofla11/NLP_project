@@ -25,7 +25,8 @@ async function withBrowser(test){
     const title=async expected=>{await page.waitForFunction(text=>document.querySelector('.header h1')?.textContent===text,expected);};
     const snapshot=async name=>{fs.mkdirSync(path.join(qa,'results'),{recursive:true});await page.screenshot({path:path.join(qa,'results',name+'.png'),fullPage:true});};
     await page.goto(base);await title('로그인');
-    await test({page,context,browser,base,click,title,snapshot,assert});
+    // db: the temporary SQLite file the test server uses (for the counselor management command).
+    await test({page,context,browser,base,click,title,snapshot,assert,db:path.join(temp,'test.db')});
     assert.deepEqual(errors,[],'No uncaught browser errors');
   }finally{
     if(browser)await browser.close();
