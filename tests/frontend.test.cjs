@@ -38,9 +38,7 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('조금 더 이야기하기');await page.reload();await title('상황 정리');await click('저장한 요약 보기');
   assert.equal(await page.locator('#summary-event').inputValue(),'직접 수정한 사건');await snapshot('04-summary');
   await click('더보기 메뉴');assert.equal(await page.locator('#menu').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#menu').count(),0);
-  await click('AI와 대화 연습하기');await title('대화 연습');await click('연습 마치기');await title('대화 돌아보기');
-  assert.match(await page.locator('.reflection-recap').innerText(),/아직 보낸 메시지/);await click('피드백 보기');assert.match(await page.locator('#error').innerText(),/대화 기록이 없어/);
-  await click('뒤로 가기');await title('대화 연습');
+  await click('AI와 대화 연습하기');await title('대화 연습');
   // The AI suggests goals for the confirmed summary; pick one before the partner role opens the practice.
   assert.equal(await page.getByRole('button',{name:'이 목표로 연습 시작하기',exact:true}).isDisabled(),true);
   await page.locator('.goal-option').first().click();await idle(page);
@@ -113,12 +111,10 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await click('다른 관점');
   assert.equal(await page.getByRole('button',{name:'다른 관점',pressed:true}).isVisible(),true);
   assert.deepEqual(await feedbackButtons(),initialFeedbackButtons);
-  await click('돌아보기 마치기');await title('나의 대화');
-  assert.equal((await sessions())[0].status,'completed');await snapshot('08-home-completed');await click('대화와 피드백 보기');await title('대화 피드백');assert.equal((await sessions())[0].status,'completed');
-  await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
-  await click('홈 화면 가기');
-  assert.match(await page.locator('.stage-progress').innerText(), /6\/6 · 대화 피드백/);
-  await click('상담 전 리포트'); await title('상담 전 리포트');
+  await click('상담 전 리포트 작성');await title('상담 전 리포트');
+  const [completed] = await sessions();
+  assert.equal(completed.status,'completed');
+  assert.ok(completed.feedback);
   await page.getByLabel('직접 덧붙일 내용 포함').check();
   await page.getByLabel('직접 덧붙일 말', {exact:true}).fill('대화를 시작하는 방법을 함께 연습하고 싶어요.');
   await click('이 내용으로 초안 만들기');
@@ -135,6 +131,12 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   const exported = require('node:fs').readFileSync(downloaded,'utf8');
   assert.match(exported,/확인한 사건만 공유합니다/);
   assert.ok(!exported.includes('img src=x'));
+  await click('홈 화면 가기');
+  assert.match(await page.locator('.stage-progress').innerText(), /6\/6 · 대화 피드백/);
+  await snapshot('08-home-completed');
+  await click('대화와 피드백 보기');await title('대화 피드백');
+  assert.equal((await sessions())[0].status,'completed');
+  await page.setViewportSize({width:360,height:780});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);await snapshot('09-mobile');
   await click('홈 화면 가기');
   // A second session exercises both the featured stage and an actual swipe on history.
   await click('+ 새 대화'); await page.locator('#concern').fill('진행 단계 테스트'); await click('이야기 시작하기');
@@ -204,5 +206,61 @@ withBrowser(async({page,context,base,click,title,snapshot,assert})=>{
   await page.reload(); await title('나의 대화');
   assert.equal(await page.locator('.session-card').count(),0);
   assert.equal((await sessions()).length,0);
+
+  await click('+ 새 대화');
+  await page.locator('#concern').fill('친구가 만날 시간을 갑자기 바꿨어요.');
+  await click('이야기 시작하기');
+  for (const answer of ['도착한 뒤에 연락을 받았어요.', '당황했어요.', '다음에는 미리 알려 줬으면 해요.']) {
+    await page.locator('#answer').fill(answer);
+    await click('답변 보내기');
+  }
+  await click('정리하기');
+  await click('AI와 대화 연습하기');
+  await page.locator('.goal-option').first().click();
+  await idle(page);
+  await click('이 목표로 연습 시작하기');
+  assert.equal(await page.locator('.practice-log .message-row').count(), 1);
+  await click('연습 마치기');
+  await title('상담 전 리포트');
+  const [skipped] = await sessions();
+  assert.equal(skipped.status, 'completed');
+  assert.equal(skipped.currentStep, 'report');
+  assert.equal(skipped.feedback, null);
+  const approvedEvent = await page.locator('[data-report-field="event"]').inputValue();
+  assert.ok(approvedEvent);
+  await page.reload();
+  await title('상담 전 리포트');
+  assert.equal(await page.locator('[data-report-field="event"]').inputValue(), approvedEvent);
+  await click('이 내용으로 초안 만들기');
+  await page.getByLabel('내보낼 내용을 확인했어요').check();
+  await click('리포트 작성 완료');
+  await click('홈 화면 가기');
+  await title('나의 대화');
+  const skippedCard = page.locator(`[data-card-id="${skipped.sessionId}"]`);
+  assert.equal(await skippedCard.locator('.stage-progress').innerText(), '6/6 · 대화를 하지않음');
+  assert.equal(await skippedCard.locator('.stage-track .passed').count(), 6);
+  const progressColors = await skippedCard.locator('.stage-track i').evaluateAll(segments =>
+    segments.map(segment => getComputedStyle(segment).backgroundColor));
+  assert.equal(new Set(progressColors).size, 1);
+  await snapshot('10-saved-report-progress');
+  assert.equal(await page.getByRole('button', {name:'대화와 피드백 보기'}).count(), 0);
+  await click('상담 전 리포트 보기');
+  await title('상담 전 리포트');
+  await page.getByRole('button', {name:'상담 신청하기'}).waitFor();
+
+  // A saved report fills the progress track even if the chat stage has not caught up.
+  await page.route(base + '/api/v1/sessions', async route => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const record = payload.data.find(session => session.sessionId === skipped.sessionId);
+    assert.ok(record.counseling?.report);
+    record.status = 'in_progress';
+    record.currentStep = 'summary';
+    await route.fulfill({response, json:payload});
+  }, {times:1});
+  await click('홈 화면 가기');
+  await title('나의 대화');
+  assert.equal(await skippedCard.locator('.stage-progress').innerText(), '6/6 · 상담 전 리포트');
+  assert.equal(await skippedCard.locator('.stage-track .passed').count(), 6);
   console.log('PASS: full six-step browser flow on the AI pipeline (demo model), goal setup, draft restoration, zero turns, lost response deduplication, XSS, completion and mobile layout');
 }).catch(error=>{console.error(error);process.exitCode=1;});

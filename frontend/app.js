@@ -147,26 +147,31 @@ function crisisContent(session){
 const careNotice=session=>session.ai?.safety?.careNotice?`<p class="care-notice" role="note">${escape(session.ai.safety.careNotice)}</p>`:'';
 function sessionCard(session, featured = false) {
   const completed = session.status === 'completed';
-  const report = completed && session.counseling?.report, application = completed && session.counseling?.application;
+  const reportOnly = completed && session.currentStep === 'report';
+  const savedReport = session.counseling?.report;
+  const progressComplete = completed || Boolean(savedReport);
+  const report = completed && savedReport, application = completed && session.counseling?.application;
   const sessionAttribute = `data-session="${escape(session.sessionId)}"`;
   const preview = session.initialConcern?.trim();
-  const index = completed ? journey.length - 1 : journey.indexOf(session.currentStep);
-  const stageLabel = index >= 0 ? `${index + 1}/${journey.length} · ${t('stages')[index]}` : t('card.stageUnknown');
+  const index = progressComplete ? journey.length - 1 : journey.indexOf(session.currentStep);
+  const stage = reportOnly ? t('card.practiceSkipped')
+    : savedReport && !completed ? t('screen.report') : t('stages')[index];
+  const stageLabel = index >= 0 ? `${index + 1}/${journey.length} · ${stage}` : t('card.stageUnknown');
   return `<article data-card-id="${escape(session.sessionId)}" class="card session-card${featured ? ' featured-session' : ''}">
     <div class="card-heading">
       <h3 class="session-title">${escape(session.title)}</h3>
       <span class="badge${completed ? ' done' : ''}">${completed ? t('card.done') : t('card.inProgress')}</span>
     </div>
     <div class="stage-progress"><span>${escape(stageLabel)}</span>
-      <div class="stage-track" aria-hidden="true">${journey.map((_, i) => `<i class="${i < index || completed ? 'passed' : i === index ? 'current' : ''}"></i>`).join('')}</div>
+      <div class="stage-track" aria-hidden="true">${journey.map((_, i) => `<i class="${progressComplete || i < index ? 'passed' : i === index ? 'current' : ''}"></i>`).join('')}</div>
     </div>
     ${!featured && preview && preview !== session.title.trim() ? `<p class="hint session-preview">${escape(preview)}</p>` : ''}
     ${application ? `<p class="card-status">${escape(t('card.applied', {center: application.centerName}))}<br>${escape(t('card.appliedOn', {date: formatDate(application.submittedAt)}))}</p>`
       : report ? `<p class="card-status">${t('card.reportReady')}</p>` : ''}
     <div class="session-actions${report ? ' stacked' : ''}">
       ${report && !application ? button('apply-card', t('card.apply'), 'primary', sessionAttribute) : ''}
-      ${button('open', completed ? t('card.view') : t('card.continue'), featured || report ? 'secondary' : 'small secondary', sessionAttribute)}
-      ${completed ? button('report', report ? t('card.viewReport') : t('card.report'), report ? 'secondary' : 'small text', sessionAttribute) : ''}
+      ${reportOnly ? '' : button('open', completed ? t('card.view') : t('card.continue'), featured || report ? 'secondary' : 'small secondary', sessionAttribute)}
+      ${completed ? button('report', report ? t('card.viewReport') : t('card.report'), report || reportOnly ? 'secondary' : 'small text', sessionAttribute) : ''}
       ${button('delete-session',t('card.delete'),'small text delete-session',sessionAttribute)}
     </div>
   </article>`;
@@ -372,7 +377,8 @@ function content(){
       <h2><label for="thought">${t('reflection.question')}</label></h2>
       <textarea id="thought" rows="4" placeholder="${escape(t('reflection.placeholder'))}">${escape(d.thought ?? s.reflection.thought)}</textarea>
     </div>
-    <div class="actions">${button('feedback',t('reflection.feedback'),'primary')}</div>`;
+    <div class="actions">${turns.length ? button('feedback',t('reflection.feedback'),'primary')
+      : button('practice-finish',t('card.report'),'primary')}</div>`;
   }
   if (screen === 'me') return `<div class="card profile-card">
     <span class="profile-avatar" aria-hidden="true">${t('label.me')}</span>
@@ -589,10 +595,39 @@ function render(){
   if (focusAfterRender) { app.querySelector(focusAfterRender)?.focus(); focusAfterRender = null; }
 }
 function formData(id){const form=document.getElementById(id);return form.reportValidity()?Object.fromEntries(new FormData(form)):null;}
-async function openSession(id){await saveDraft(true);setActive(await api(`/sessions/${encodeURIComponent(id)}`),true);trail.push(screen);screen=active.status==='completed'?'feedback':active.currentStep;errorMessage=active.lastError?.message||'';route();render();}
+async function sessionScreen(session, preferReport = false) {
+  if (session.status !== 'completed') return session.currentStep;
+  if (!preferReport && session.currentStep !== 'report') return 'feedback';
+  const saved = session.counseling?.report ? await api(`/sessions/${encodeURIComponent(session.sessionId)}/counseling-report`) : null;
+  reportEditor.open(session, saved);
+  return 'report';
+}
+async function openSession(id, preferReport = false) {
+  await saveDraft(true);
+  const selected = await api(`/sessions/${encodeURIComponent(id)}`);
+  const next = await sessionScreen(selected, preferReport);
+  setActive(selected, true);
+  trail.push(screen);
+  screen = next;
+  errorMessage = selected.lastError?.message || '';
+  route();
+}
+async function openFinishedReport(session) {
+  const next = await sessionScreen(session, true);
+  trail = ['home'];
+  await navigate(next, false);
+}
 async function act(action,target){
   if(action==='operation-reset'){await command('operations/reset');return;}
-  if(action==='reload-session'){const dirty=steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{});if(dirty&&!window.confirm(t('confirm.reload')))return;setActive(await api(`/sessions/${active.sessionId}`),true);return;}
+  if(action==='reload-session'){
+    const dirty=steps.includes(screen)&&JSON.stringify(active.drafts[screen]||{})!==JSON.stringify(drafts[screen]||{});
+    if(dirty&&!window.confirm(t('confirm.reload')))return;
+    const restored = await api(`/sessions/${active.sessionId}`);
+    const finishedFeedback = screen === 'feedback' && active.status !== 'completed' && restored.status === 'completed';
+    setActive(restored, true);
+    if (finishedFeedback || (restored.currentStep === 'report' && steps.includes(screen))) await openFinishedReport(restored);
+    return;
+  }
   if(action==='menu'){menuOpen=!menuOpen;render();return;}
   if(action==='language-menu'){languageOpen=!languageOpen;focusAfterRender=languageOpen?'#language-menu [aria-pressed="true"]':'[data-action="language-menu"]';return;}
   if(action==='set-language'||action==='language-retry'){
@@ -616,13 +651,7 @@ async function act(action,target){
   if(action==='back'){if(menuOpen){menuOpen=false;render();return;}if(!trail.length&&!account&&!adminScreens.includes(screen)){history.back();return;}const destination=screen==='concern'?'home':trail.pop()||(account?'home':'login');if(screen==='concern'){concern='';creationKey=null;}await navigate(destination,false);return;}
   if(action==='auth'){const data=formData('auth-form');if(!data)return;if(screen==='signup'&&data.password!==data.passwordConfirmation)throw new Error(t('error.passwordMismatch'));account=await api(`/auth/${screen==='signup'?'sign-up':'login'}`,data);useAccountLanguage();forms={};active=null;drafts={};counseling=freshCounseling();await navigate('home');return;}
   if(action==='new'){concern='';creationKey=null;await navigate('concern');active=null;drafts={};return;}
-  if(action==='open'){await openSession(target.dataset.session);return;}
-  if(action==='report'){
-    const selected = await api('/sessions/' + encodeURIComponent(target.dataset.session));
-    // 리포트 작성을 마친 대화는 저장한 리포트를 먼저 보여 준다
-    const saved = selected.counseling?.report ? await api('/sessions/' + encodeURIComponent(selected.sessionId) + '/counseling-report') : null;
-    setActive(selected, true); reportEditor.open(selected, saved); await navigate('report'); return;
-  }
+  if(action==='open'||action==='report'){await openSession(target.dataset.session, action==='report');return;}
   if(action==='report-apply'){counseling={...freshCounseling(),preselect:active.sessionId};await navigate('counseling');return;}
   if(action.startsWith('report-')) { await reportEditor.act(action,active); return; }
   // 상담 신청: 하단 탭에서는 대화를 직접 고르고, 대화 카드·리포트에서 들어오면 그 대화를 미리 고른다
@@ -664,9 +693,15 @@ async function act(action,target){
   if(action==='hint-use'){const hint=active.ai?.practice?.hint;if(hint){drafts.practice={...(drafts.practice||{}),message:hint};saveNote=t('save.edited');}return;}
   if(action==='message'){const value=drafts.practice?.message;if(!value?.trim())return;await saveDraft(true);try{await command('practice/messages',{content:value});drafts.practice={message:''};}catch(error){if(error.saved)drafts.practice={message:''};throw error;}return;}
   if(action==='reply'){await command('practice/replies');return;}
-  if(action==='practice-finish'){await saveDraft(true);await command('practice/finish');trail.push(screen);screen='reflection';route();return;}
+  if(action==='practice-finish'){
+    await saveDraft(true);
+    const finished = await command('practice/finish');
+    if (finished.currentStep === 'report') await openFinishedReport(finished);
+    else { trail.push(screen); screen=finished.currentStep; route(); }
+    return;
+  }
   if(action==='feedback'){await saveDraft(true);await command('reflection',{thought:drafts.reflection?.thought??active.reflection.thought},'PUT');await command('feedback/generations');trail.push(screen);screen='feedback';route();return;}
-  if(action==='complete'){await command('complete');await navigate('home');return;}
+  if(action==='complete'){await openFinishedReport(await command('complete'));return;}
   if(action==='profile-save'){const data=formData('profile-form');if(data){account=await api('/me',data,'PATCH');forms.profile={};await navigate('me');}return;}
   if(action==='password-save'){const data=formData('password-form');if(data){await api('/me/password',data);forms.password={};await navigate('me');}return;}
   if(action==='logout'){await api('/auth/logout',{});account=null;active=null;drafts={};forms={};sessions=[];trail=[];counseling=freshCounseling();screen='login';route();return;}
@@ -870,4 +905,11 @@ window.addEventListener('pagehide',()=>{clearTimeout(saveTimer);if(!active||acti
     catch(error){admin=null;screen='admin-login';if(!['ADMIN_AUTH_REQUIRED','COUNSELOR_INACTIVE'].includes(error.code))errorMessage=error.message;}
     route();render();return;
   }
-  account=await api('/me');useAccountLanguage();sessions=await api('/sessions');const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);if(match){setActive(await api(`/sessions/${match[1]}`),true);if(location.hash.endsWith('/report') && active.status==='completed'){reportEditor.open(active,active.counseling?.report?await api(`/sessions/${active.sessionId}/counseling-report`):null);screen='report';}else screen=active.status==='completed'?'feedback':active.currentStep;}else screen='home';}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();
+  account=await api('/me');useAccountLanguage();sessions=await api('/sessions');
+  const match=location.hash.match(/^#session\/([a-zA-Z0-9-]+)\//);
+  if(match){
+    const selected=await api(`/sessions/${match[1]}`);
+    screen=await sessionScreen(selected, location.hash.endsWith('/report'));
+    setActive(selected,true);
+  }else screen='home';
+}catch(error){screen='login';if(error.code!=='AUTH_REQUIRED')errorMessage=error.message;}route();render();})();

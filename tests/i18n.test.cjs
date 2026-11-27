@@ -74,11 +74,9 @@ withBrowser(async({page,click,title,snapshot,assert})=>{
   await click('See feedback');await title('Conversation feedback');
   assert.deepEqual(await page.locator('.coach-topics button').allInnerTexts(),['My words','Their response','Another view','Next time']);
   await noHangul('Feedback');
-  await click('Finish reflecting');await title('My chats');
-  assert.match(await page.locator('.stage-progress').innerText(),/6\/6 · Conversation feedback/);
+  await click('Continue to counselor report');await title('Counselor report');
 
   // 4. The counselor gets a Korean note: English draft -> Korean version checked side by side -> export.
-  await click('Counselor report');await title('Counselor report');
   assert.match(await appText(),/Counselors read Korean/);
   await page.getByLabel('Add something of my own').check();
   await page.getByLabel('My own note',{exact:true}).fill('I want to practice starting hard conversations. Email me at alex@example.com');
@@ -112,6 +110,7 @@ withBrowser(async({page,click,title,snapshot,assert})=>{
 
   // 5. My Page: the language setting, changed back to Korean in one tap.
   await click('Go to home');await title('My chats');
+  assert.match(await page.locator('.stage-progress').innerText(),/6\/6 · Conversation feedback/);
   await page.getByRole('navigation',{name:'Main menu'}).getByRole('button',{name:'My page'}).click();await idle(page);
   await title('My page');
   const row=page.locator('.settings-list .language-row');

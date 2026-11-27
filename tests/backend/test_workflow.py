@@ -169,15 +169,33 @@ class WorkflowTests(unittest.TestCase):
         s=self.change(s,'practice/start')
         self.assertEqual(s['practice']['summarySnapshot']['event'],'직접 수정한 내용')
 
-    def test_zero_turn_finish_has_no_fake_analysis(self):
-        s=self.ready_practice()
-        s=self.change(s,'practice/finish')
-        self.assertEqual([m['role'] for m in s['practice']['messages']],['assistant'])  # 상대 역할의 첫 대사만 있다
-        self.assertEqual(s['practice']['utteranceEvaluations'],[])
-        self.assertEqual(s['currentStep'],'reflection')
-        result=self.change(s,'feedback/generations',status=409)
-        self.assertEqual(result['error']['code'],'NO_PRACTICE_DATA')
-        self.change(s,'complete',status=409)
+    def test_zero_turn_finish_opens_report_without_feedback(self):
+        practice = self.ready_practice()
+        with patch.object(llm, 'get_model') as model:
+            finished = self.change(practice, 'practice/finish', request_key='skip-practice')
+            replay = self.change(practice, 'practice/finish', request_key='skip-practice')
+            model.assert_not_called()
+        self.assertEqual(replay, finished)
+        self.assertEqual(finished['status'], 'completed')
+        self.assertEqual(finished['currentStep'], 'report')
+        self.assertEqual(finished['completedSteps'], ['clarification', 'summary', 'practice'])
+        self.assertEqual([message['role'] for message in finished['practice']['messages']], ['assistant'])
+        self.assertEqual(finished['practice']['utteranceEvaluations'], [])
+        self.assertIsNone(finished['feedback'])
+        self.change(finished, 'feedback/generations', status=409)
+
+        path = f'/api/v1/sessions/{finished["sessionId"]}'
+        approved = {key: finished['summary'][key] for key in workflow.SUMMARY_FIELDS}
+        response = self.client.post(path + '/counselor-report', headers=HEADERS,
+                                    json={'confirmed': True, 'approved_summary': approved, 'approved_additions': []})
+        self.assertEqual(response.status_code, 200, response.text)
+        note = response.json()['data']
+        self.assertEqual(note['events'], [approved['event']])
+        response = self.client.put(path + '/counseling-report', headers=HEADERS,
+                                   json={'confirmed': True, 'sections': [{'key': 'events', 'text': note['events'][0]}]})
+        self.assertEqual(response.status_code, 200, response.text)
+        eligible = self.client.get('/api/v1/me/counseling/eligible-conversations').json()['data']
+        self.assertEqual([item['sessionId'] for item in eligible], [finished['sessionId']])
 
     def test_complete_feedback_and_restore_with_new_login(self):
         s=self.ready_practice()

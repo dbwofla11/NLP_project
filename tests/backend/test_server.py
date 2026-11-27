@@ -39,6 +39,16 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/prepare', json={'message': 'x' * 1001}).status_code, 400)
         self.assertEqual(self.client.post('/api/practice', json={'state': started.json()['state'], 'message': ' '}).status_code, 400)
 
+    def test_frontend_assets_require_cache_revalidation(self):
+        for path in ('/', '/index.html', '/app.js?v=report-progress', '/i18n.js?v=report-progress', '/practice.css'):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['cache-control'], 'no-cache')
+                cached = self.client.get(path, headers={'If-None-Match': response.headers['etag']})
+                self.assertEqual(cached.status_code, 304)
+                self.assertEqual(cached.headers['cache-control'], 'no-cache')
+
     @patch('backend.ai.llm.urlopen', side_effect=AssertionError('Demo must not call an external AI service'))
     @patch('backend.web.missions.urlopen', side_effect=AssertionError('Demo must not call an external service'))
     def test_demo_has_no_external_ai_calls(self, _server, _llm):
