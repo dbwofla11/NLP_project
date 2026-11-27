@@ -8,10 +8,10 @@ from backend.ai import texts
 
 HEADER = 'x-daon-language'
 
-# Korean message -> English. tests/test_ai_workflow.py checks that every Korean error message in the
+# Korean message -> English. tests/backend/test_ai_workflow.py checks that every Korean error message in the
 # workflow, store and AI bridge has an entry here.
 MESSAGES = {
-    # backend/workflow.py
+    # backend/web/workflow.py
     '입력 내용을 확인해 주세요.': 'Please check what you entered.',
     '이메일 형식을 확인해 주세요.': 'Please check the email format.',
     '비밀번호 길이를 확인해 주세요.': 'Please check the password length.',
@@ -79,7 +79,7 @@ MESSAGES = {
     '이전 요청을 처리하고 있어요. 잠시 후 기록을 다시 열어 주세요.':
         'Still working on your previous request. Please reopen the conversation in a moment.',
     'AI 결과를 받지 못했어요. 저장된 내용은 유지했어요.': "We didn't get a result from the AI. What you saved is kept.",
-    # backend/counseling.py
+    # backend/web/counseling.py
     '언어를 확인해 주세요.': 'Please check the language.',
     '저장할 리포트 내용을 확인해 주세요.': 'Please check the report content to save.',
     '리포트 내용을 확인한 뒤 저장해 주세요.': 'Please check the report before saving it.',
@@ -97,7 +97,7 @@ MESSAGES = {
     '상담사 자격이 확인되지 않아요. 센터에 문의해 주세요.': "We couldn't confirm your counselor access. Please contact your center.",
     '신청을 찾을 수 없어요.': 'We could not find this application.',
     '바꿀 상태를 확인해 주세요.': 'Please check the status to change to.',
-    # backend/workflow_store.py, backend/server.py
+    # backend/web/store.py, backend/server.py
     '회원 저장소에 연결하지 못했어요.': "We couldn't connect to the account storage.",
     '회원 저장소 설정이 필요해요.': 'The account storage needs to be set up.',
     '다른 화면에서 변경됐어요. 입력을 보존한 뒤 최신 기록을 다시 열어 주세요.':
@@ -119,7 +119,7 @@ MESSAGES = {
     '난이도와 연습 상대를 확인해 주세요.': 'Please check the difficulty and the practice partner.',
     '이 상황에서는 원래 상대 대신 믿을 만한 사람에게 털어놓는 연습을 할 수 있어요.':
         'In this situation, you can practice opening up to someone you trust instead of the original person.',
-    # backend/ai/flow.py
+    # backend/ai/stages/*/flow.py
     '먼저 다온의 확인 질문에 답해 주세요.': "Please answer Daon's check-in question first.",
     '정리 카드를 먼저 확인해 주세요.': 'Please check the summary cards first.',
     '이야기를 충분히 나눴어요. 정리로 넘어가 주세요.': "We've talked enough. Please move on to the summary.",

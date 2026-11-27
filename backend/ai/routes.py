@@ -6,11 +6,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from backend.ai import config, flow, llm, safety, session
-from backend.ai.privacy import clean_terms
+from backend.utils.privacy import clean_terms
 
 router = APIRouter(prefix='/api')
 MAX_TOKEN = 800_000
 EXPIRED = '대화 세션이 만료되었거나 확인할 수 없어요. 처음부터 다시 시작해 주세요.'
+
+
+@router.get('/health')
+def health():
+    # mode: 'ai'면 OpenAI 모델, 'demo'면 키가 없어 규칙 기반 예시 모델로 동작한다.
+    # relay: Codyssey처럼 OpenAI로 중계하는 게이트웨이를 쓰면 그 주소(동의 안내에 표시).
+    mode = config.ai_mode()
+    return {'status': 'ok', 'mode': mode, 'relay': config.relay_host() if mode == 'ai' else ''}
 
 
 def _strip(value: str) -> str:

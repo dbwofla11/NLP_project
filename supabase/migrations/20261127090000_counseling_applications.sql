@@ -1,6 +1,6 @@
 -- Counseling applications (2026-11-27): the app language per account, checked pre-counseling reports,
 -- applications with the report as submitted, counselor access per center, and counselor sessions.
--- Same definitions as `python -m backend.workflow_store` (run that first with the role that owns the tables).
+-- Same definitions as `python -m backend.web.store` (run that first with the role that owns the tables).
 -- Everything is idempotent; the grants run only where the production backend role exists.
 ALTER TABLE daon_private.accounts ADD COLUMN IF NOT EXISTS app_language TEXT NOT NULL DEFAULT 'ko';
 

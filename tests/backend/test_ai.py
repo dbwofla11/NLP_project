@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 from backend import server
 from backend.ai import flow, llm, prompts, safety, session, texts
 from backend.ai.demo import DemoModel
-from backend.ai.privacy import mask
+from backend.ai.stages.practice import flow as practice_flow
+from backend.utils.privacy import mask
 
 logging.getLogger('daon.ai').setLevel(logging.CRITICAL)
 
@@ -172,7 +173,7 @@ class DemoFlowTests(DaonTestCase):
         self.assertEqual(note['sections'][-1]['text'], '')  # 받고 싶은 도움은 직접 적었을 때만
 
     def test_turn_limit_closes_the_practice(self):
-        with patch.object(flow, 'MAX_PRACTICE', 2):
+        with patch.object(practice_flow, 'MAX_PRACTICE', 2):
             self.to_practice()
             self.post('/api/practice', message='안녕하세요.')
             last = self.post('/api/practice', message='음, 할 말이 있어요.')

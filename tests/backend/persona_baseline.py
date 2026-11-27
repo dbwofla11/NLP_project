@@ -4,12 +4,12 @@ The same saved conversation is replayed with fixed AI answers (the rule-based de
 code before and after a patch. For every step the record keeps what the model was asked (task, system prompt,
 model options, the data sent: conversation history and persona settings) and the conversation state that followed
 (progress, practice role, difficulty, emotion, turns). Values that change on every run (the prompt security marker,
-ids, times) are normalized. backend/test_persona_regression.py compares the patched code with the stored baseline.
+ids, times) are normalized. tests/backend/test_persona_regression.py compares the patched code with the stored baseline.
 
 Two runs: 'ko' (Korean throughout) and 'en_switch' (the app language changes to English after the first answer).
 
     # record the baseline from the code before a patch (a separate checkout of that commit)
-    python scripts/persona_baseline.py --root <checkout of the pre-patch commit> --out backend/fixtures/persona_baseline.json
+    python -m tests.backend.persona_baseline --root <checkout of the pre-patch commit> --out tests/backend/fixtures/persona_baseline.json
 
 Regenerate the baseline only when a change to prompts or the AI flow is intended.
 """
@@ -147,7 +147,7 @@ def run(hooks=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--root', default=str(Path(__file__).resolve().parent.parent),
+    parser.add_argument('--root', default=str(Path(__file__).resolve().parents[2]),
                         help='checkout whose backend/ runs the scenario (default: this repository)')
     parser.add_argument('--out', required=True)
     args = parser.parse_args()

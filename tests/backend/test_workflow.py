@@ -8,9 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from backend import server, workflow
+from backend import server
 from backend.ai import llm
 from backend.ai.demo import DemoModel
+from backend.web import workflow
 
 HEADERS = {'X-Daon-Request': '1'}
 

@@ -13,9 +13,13 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from backend import i18n, server, workflow
+from backend import server
 from backend.ai import llm, prompts, texts
 from backend.ai.demo import DemoModel
+from backend.ai.stages import common
+from backend.utils import i18n
+from backend.web import workflow
+from backend.web.store import load_session
 
 logging.getLogger('daon.ai').setLevel(logging.CRITICAL)
 HEADERS = {'X-Daon-Request': '1'}
@@ -302,7 +306,7 @@ class DemoPipelineTests(AIWorkflowTestCase):
         s = self.create()
         user_id = self.client.get('/api/v1/me').json()['data']['id']
         with server.workflow_store.connect() as db:
-            document = workflow.load_session(db, user_id, s['sessionId'])
+            document = load_session(db, user_id, s['sessionId'])
             document.pop('ai')
             db.execute('UPDATE conversation_sessions SET document=? WHERE id=?', (json.dumps(document, ensure_ascii=False), s['sessionId']))
         s = self.get(s)
@@ -499,12 +503,11 @@ class EnglishTests(AIWorkflowTestCase):
         self.assertIsNone(s['ai']['safety']['crisis'])
 
     def test_english_words_are_matched_as_whole_words(self):
-        from backend.ai import flow
-        blocked = texts.INSULT_TERMS + texts.COACH_TERMS + flow.FORBIDDEN  # 상대 대사에 쓰면 다시 만드는 말
+        blocked = texts.INSULT_TERMS + texts.COACH_TERMS + common.FORBIDDEN  # 상대 대사에 쓰면 다시 만드는 말
         for line in ("I'm sympathetic to that.", "Let's get closer to a plan.", 'That was borderline rude.'):
-            self.assertFalse(flow._has(line, blocked), line)
+            self.assertFalse(common._has(line, blocked), line)
         for line in ('You are such a loser.', 'That is pathetic.', '넌 진짜 한심해.', 'ADHD 때문에 그래요.'):
-            self.assertTrue(flow._has(line, blocked), line)
+            self.assertTrue(common._has(line, blocked), line)
         s = self.ready_practice()
         s = self.change(s, 'practice/messages', {'content': 'I said again that I felt ignored by the school system.'})
         self.assertNotEqual(s['practice']['messages'][-1]['content'], texts.table('en')['AI_ANSWER'])  # said ≠ AI
@@ -519,11 +522,16 @@ class EnglishTests(AIWorkflowTestCase):
         self.assertEqual(response.json()['data']['language'], 'ko')
 
     def test_every_korean_error_message_has_an_english_version(self):
-        root = Path(__file__).parent
+        root = Path(__file__).resolve().parents[2] / 'backend'
         literal = re.compile(r"'([^'\n]*[가-힣][^'\n]*)'")
         raised = re.compile(r"fail\(|FlowError\(|HTTPException\(|'message'|NOT_GENERATED =|return '[A-Z_]+', '")
         missing = []
-        for name in ('workflow.py', 'workflow_store.py', 'counseling.py', 'ai/bridge.py', 'ai/flow.py', 'server.py'):
+        sources = (
+            'web/auth.py', 'web/workflow.py', 'web/store.py', 'web/counseling.py',
+            'utils/http.py', 'ai/bridge.py', 'server.py',
+            *(path.relative_to(root).as_posix() for path in sorted((root / 'ai/stages').glob('*/flow.py'))),
+        )
+        for name in sources:
             for number, line in enumerate((root / name).read_text(encoding='utf-8').splitlines(), 1):
                 if raised.search(line) and (name != 'server.py' or 'i18n.localize' in line):
                     missing += [f'{name}:{number} {text}' for text in literal.findall(line) if text not in i18n.MESSAGES]

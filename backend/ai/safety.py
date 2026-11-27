@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from backend.ai import llm, texts
-from backend.ai.privacy import mask
+from backend.utils.privacy import mask
 
 LEVELS = ('none', 'caution', 'high', 'urgent')
 ABUSE_SIGNALS = {'violence_victim', 'abuse', 'ongoing_violence'}
