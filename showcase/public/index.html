@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="다온 AI는 친구나 연인과 갈등을 겪은 대학생이 자신의 상황을 정리하고 첫 교내 상담을 준비하는 웹앱입니다.">
+    <meta property="og:title" content="다온 AI | 말하기 어려운 마음, 첫 상담까지 한 걸음">
+    <meta property="og:description" content="마음을 정리하고, 하고 싶었던 말을 연습하고, 첫 상담에서 꺼낼 이야기를 준비합니다.">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#fffefc">
+    <title>다온 AI | 첫 상담까지 한 걸음</title>
+    <link rel="icon" href="./assets/daon-icon.png" type="image/png">
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./demo.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+    <header class="site-header" id="top">
+      <div class="wrap header-inner">
+        <a class="wordmark" href="#top">
+          <img src="./assets/daon-icon.png" width="34" height="34" alt="">
+          다온 AI
+        </a>
+        <nav class="main-nav" aria-label="페이지 메뉴">
+          <a href="#about">프로젝트 소개</a>
+          <a href="#idea">핵심 아이디어</a>
+          <a href="#demo">시연</a>
+        </nav>
+        <a class="button button-small button-quiet" href="#demo">시연 보기</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">말하기 어려운 마음,<br><span>첫 상담까지 한 걸음.</span></h1>
+          <p>친구나 연인과의 갈등을 정리하고, 첫 교내 상담에서 꺼낼 말을 연습해 보세요.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#demo">시연 보기</a>
+            <a class="button button-outline" href="#about">프로젝트 소개</a>
+          </div>
+        </div>
+
+        <div class="hero-scene">
+          <div class="preview-window">
+            <div class="preview-bar">
+              <span class="preview-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span>Alex의 상담 준비</span>
+              <span class="preview-label">시연 사례</span>
+            </div>
+            <div class="preview-body">
+              <div class="preview-card preview-chat">
+                <p class="preview-kicker">Alex의 첫 입력</p>
+                <p class="chat-bubble" lang="en">My friend canceled our plans on the day and I felt hurt.</p>
+                <p class="chat-translation">친구가 당일에 약속을 취소해서 서운했어요.</p>
+              </div>
+              <div class="preview-card preview-report">
+                <p class="preview-kicker">상담사용 한국어 리포트</p>
+                <h2>상담 전 준비 노트</h2>
+                <p>친구를 탓하지 않으면서 서운함을 전하는 방법을 이야기하고 싶다.</p>
+                <p class="preview-language">희망 상담 언어 <strong>영어</strong></p>
+              </div>
+              <img class="mascot" src="./assets/daon-mascot.webp" width="475" height="480" alt="다온 캐릭터" fetchpriority="high">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap section about" id="about" aria-labelledby="about-title">
+        <div class="about-heading">
+          <p class="section-label">프로젝트 소개</p>
+          <h2 id="about-title">첫마디가<br class="wide-break"> 막막할 때</h2>
+        </div>
+        <div class="about-content">
+          <p>관계 갈등으로 힘들어도 첫 상담에서 무슨 말부터 꺼낼지 막막할 수 있습니다. 다온 AI는 특히 외국인 대학생이 한국어 또는 영어로 상황을 정리하고 상담을 준비하도록 돕습니다.</p>
+          <aside class="research-note">
+            <h3>숭실대 상담센터 인터뷰</h3>
+            <p>상담 전에 상황을 정리해 오면 좋겠다는 의견을 듣고 준비 노트를 만들었습니다.</p>
+          </aside>
+        </div>
+      </section>
+
+      <section class="idea-section" id="idea" aria-labelledby="idea-title">
+        <div class="wrap section">
+          <div class="section-heading">
+            <p class="section-label">핵심 아이디어</p>
+            <h2 id="idea-title">갈등 정리부터 상담 신청까지</h2>
+          </div>
+          <div class="feature-grid">
+            <article class="feature-card feature-blue">
+              <span class="feature-icon" aria-hidden="true">?</span>
+              <h3>한 번에 하나씩 묻기</h3>
+              <p>답변을 바탕으로 질문을 이어가며 사건, 감정, 바라는 점을 정리합니다.</p>
+            </article>
+            <article class="feature-card feature-peach">
+              <span class="feature-icon feature-quote" aria-hidden="true">“</span>
+              <h3>같은 장면에서 말해 보기</h3>
+              <p>다온이 상대역을 맡습니다. 연습이 끝나면 내가 쓴 문장으로 피드백을 받습니다.</p>
+            </article>
+            <article class="feature-card feature-lilac">
+              <span class="feature-icon" aria-hidden="true">▤</span>
+              <h3>공유할 내용 고르기</h3>
+              <p>공유할 내용을 고르고, 영어 원문과 상담사용 한국어본을 함께 검토합니다.</p>
+            </article>
+            <article class="feature-card feature-mint">
+              <span class="feature-icon" aria-hidden="true">✓</span>
+              <h3>준비 노트와 함께 신청하기</h3>
+              <p>상담센터와 희망 언어를 고른 뒤 한국어 리포트를 제출합니다.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap section demo" id="demo" aria-labelledby="demo-title">
+        <div class="section-heading">
+          <p class="section-label">시연</p>
+          <h2 id="demo-title">Alex의 첫 상담 준비</h2>
+          <p>친구가 약속을 취소한 날, Alex는 영어로 상황을 정리해 한국어 리포트를 제출합니다.</p>
+        </div>
+
+        <div class="demo-steps" data-demo-tabs aria-label="시연 단계" hidden>
+          <button type="button" id="tab-situation" data-panel="situation">상황 정리</button>
+          <button type="button" id="tab-practice" data-panel="practice">대화 연습</button>
+          <button type="button" id="tab-feedback" data-panel="feedback">연습 피드백</button>
+          <button type="button" id="tab-report" data-panel="report">상담 리포트</button>
+          <button type="button" id="tab-apply" data-panel="apply">상담 신청</button>
+          <button type="button" id="tab-review" data-panel="review">상담사 확인</button>
+        </div>
+
+        <div class="demo-panels">
+          <article class="demo-panel demo-blue" id="situation">
+            <div class="demo-copy">
+              <h3>한 장면부터 정리하기</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd><p class="example-line" lang="en">“My friend canceled our plans on the day and I felt hurt.”</p><p>친구가 당일에 약속을 취소해서 서운했어요.</p></dd></div>
+                <div><dt>결과</dt><dd>다온이 연락이 온 시점과 그때 든 생각을 하나씩 묻습니다.</dd></div>
+                <div><dt>의미</dt><dd>약속 취소라는 사건과 당시 든 생각을 구분할 수 있습니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/01-situation-interview.png" target="_blank" rel="noopener" aria-label="상황 정리 원본 화면 보기, 새 탭">
+                <img src="./assets/01-situation-interview.png" alt="다온이 영어로 상황을 한 가지씩 묻고 Alex가 취소 문자와 당시 감정을 설명하는 화면" width="410" height="920" decoding="async">
+              </a>
+            </figure>
+          </article>
+
+          <article class="demo-panel demo-peach" id="practice">
+            <div class="demo-copy">
+              <h3>친구에게 말하는 연습</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd><p class="example-line" lang="en">“When you canceled on the day, I felt hurt.”</p><p class="example-line" lang="en">“Could you let me know a day earlier next time?”</p></dd></div>
+                <div><dt>결과</dt><dd>친구 역할의 다온이 지금은 확답하기 어렵다고 답합니다.</dd></div>
+                <div><dt>의미</dt><dd>서운함을 전하고 다음엔 하루 전에 알려 달라고 부탁해 봅니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/02-practice.png" target="_blank" rel="noopener" aria-label="대화 연습 원본 화면 보기, 새 탭">
+                <img src="./assets/02-practice.png" alt="친구 역할을 맡은 다온에게 Alex가 서운함과 다음 약속에 대한 부탁을 영어로 전하는 화면" width="410" height="920" loading="lazy" decoding="async">
+              </a>
+            </figure>
+          </article>
+
+          <article class="demo-panel demo-lilac" id="feedback">
+            <div class="demo-copy">
+              <h3>내가 쓴 말 돌아보기</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd>다음에는 친구에게 무슨 일이 있었는지 먼저 묻고 싶다고 적습니다.</dd></div>
+                <div><dt>결과</dt><dd>다온이 연습 문장을 인용해 감정 표현과 구체적인 부탁을 짚어 줍니다.</dd></div>
+                <div><dt>의미</dt><dd>어떤 표현을 다음 대화에서도 써 볼지 고를 수 있습니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/03-feedback.png" target="_blank" rel="noopener" aria-label="연습 피드백 원본 화면 보기, 새 탭">
+                <img src="./assets/03-feedback.png" alt="연습에서 실제로 보낸 영어 문장 두 개를 인용하고 감정 표현과 구체적인 부탁을 짚는 피드백 화면" width="410" height="920" loading="lazy" decoding="async">
+              </a>
+            </figure>
+          </article>
+
+          <article class="demo-panel demo-lilac" id="report">
+            <div class="demo-copy">
+              <h3>상담에서 꺼낼 이야기 고르기</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd><p class="example-line" lang="en">“I want help saying I felt hurt without blaming my friend.”</p></dd></div>
+                <div><dt>결과</dt><dd>사건과 감정, 받고 싶은 도움을 담은 한국어 리포트를 저장합니다.</dd></div>
+                <div><dt>의미</dt><dd>상담사에게 어디까지 공유할지 직접 정합니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/04-counselor-report.png" target="_blank" rel="noopener" aria-label="상담 리포트 원본 화면 보기, 새 탭">
+                <img src="./assets/04-counselor-report.png" alt="영어 화면에서 저장한 한국어 상담 전 준비 노트를 검토하는 화면" width="410" height="920" loading="lazy" decoding="async">
+              </a>
+            </figure>
+          </article>
+
+          <article class="demo-panel demo-mint" id="apply">
+            <div class="demo-copy">
+              <h3>영어 상담 신청하기</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd>센터를 고르고 희망 언어로 영어를 선택합니다.</dd></div>
+                <div><dt>결과</dt><dd>영어 상담 신청과 한국어 리포트가 함께 접수됩니다.</dd></div>
+                <div><dt>의미</dt><dd>센터가 첫 상담 전에 Alex의 희망 언어를 알 수 있습니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/05-application.png" target="_blank" rel="noopener" aria-label="상담 신청 원본 화면 보기, 새 탭">
+                <img src="./assets/05-application.png" alt="희망 상담 언어로 영어를 선택하고 센터에 제출할 한국어 리포트를 미리 보는 화면" width="410" height="920" loading="lazy" decoding="async">
+              </a>
+            </figure>
+          </article>
+
+          <article class="demo-panel demo-mint" id="review">
+            <div class="demo-copy">
+              <h3>상담사가 제출본 확인하기</h3>
+              <dl class="demo-details">
+                <div><dt>입력</dt><dd>상담사가 Alex의 신청을 엽니다.</dd></div>
+                <div><dt>결과</dt><dd>희망 언어와 제출된 리포트를 읽고 확인 완료로 표시합니다.</dd></div>
+                <div><dt>의미</dt><dd>첫 면접 전에 학생이 받고 싶은 도움을 파악할 수 있습니다.</dd></div>
+              </dl>
+            </div>
+            <figure class="demo-figure">
+              <a href="./assets/06-counselor-review.png" target="_blank" rel="noopener" aria-label="상담사 확인 원본 화면 보기, 새 탭">
+                <img src="./assets/06-counselor-review.png" alt="상담사가 Alex의 희망 상담 언어와 신청 당시 제출한 한국어 노트를 함께 보는 화면" width="410" height="920" loading="lazy" decoding="async">
+              </a>
+            </figure>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <a class="wordmark" href="#top">
+          <img src="./assets/daon-icon.png" width="30" height="30" alt="">
+          다온 AI
+        </a>
+        <a href="#top">맨 위로</a>
+      </div>
+    </footer>
+  </body>
+</html>
