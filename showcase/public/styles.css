@@ -224,6 +224,7 @@ section[id] { scroll-margin-top: 1.5rem; }
 .feature-mint .feature-icon { color: #336856; background: #e6f3ea; }
 .feature-quote { padding-top: .15rem; font-family: Georgia, serif; font-size: 2.1rem; }
 
+.demo { padding-bottom: clamp(2.75rem, 6vw, 4.25rem); }
 .demo .section-heading { text-align: center; }
 
 .demo-steps {
@@ -283,6 +284,24 @@ section[id] { scroll-margin-top: 1.5rem; }
 .demo-figure a { display: block; border: 1px solid #28213626; border-radius: .95rem; background: #fff; box-shadow: 0 16px 35px #2b253a20, 0 3px 8px #2b253a12; }
 .demo-figure img { width: 100%; border-radius: inherit; }
 .demo-figure a:hover { box-shadow: 0 16px 35px #2b253a35, 0 3px 8px #2b253a12; }
+
+.app-section { padding-bottom: clamp(3rem, 7vw, 5.25rem); }
+
+.app-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+  border: 1px solid #e6dcf4;
+  border-radius: 1.25rem;
+  background: #f3edf9;
+}
+
+.app-card h2 { margin-bottom: 1.1rem; font-size: clamp(1.85rem, 4vw, 3.05rem); font-weight: 850; letter-spacing: -.07em; }
+.app-qr { color: var(--muted); font-size: .88rem; text-align: center; }
+.app-qr img { width: 148px; margin: 0 auto .45rem; border-radius: .6rem; }
+
 .site-footer { border-top: 1px solid var(--line); }
 .footer-inner { display: flex; justify-content: space-between; align-items: center; min-height: 5rem; gap: 1rem; }
 
@@ -307,6 +326,7 @@ section[id] { scroll-margin-top: 1.5rem; }
   .demo-panel { grid-template-columns: 1fr; }
   .demo-copy h3 { margin-bottom: 1rem; }
   .demo-figure { width: min(100%, 20rem); }
+  .app-card { grid-template-columns: 1fr; text-align: center; }
 }
 
 @media (max-width: 26rem) {
