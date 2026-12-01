@@ -37,24 +37,19 @@
 
 ## 아키텍처
 
-### 페르소나
-
 ![grill-me 방식의 상황 정리에서 AI 목표 제안, 상대역 설정, 대화 연습과 피드백으로 이어지는 흐름](docs/architecture/persona.png)
 
 - 상황 정리 인터뷰는 grill-me를 참고했습니다. 앞선 답을 보고 한 번에 하나씩 묻고, 안전 분류를 거친 답변에서 사건과 감정, 바라는 점 등을 뽑아 요약합니다.
 - 학생이 요약을 확인하면 AI가 연습 목표를 제안합니다. 학생은 후보를 고르거나 직접 입력할 수 있습니다.
 - 확인한 요약과 학생이 고른 목표, 난이도, 연습 상대를 바탕으로 상대역의 말투와 속사정, 첫 대사, 걸리는 점을 설정합니다.
 - 연습 중에는 발화마다 안전 분류를 합니다. 연습을 계속하면 AI가 발화를 판단하고 서버가 상대의 감정과 진척을 갱신한 뒤 상대역이 답합니다. 연습 후에는 학생이 실제로 한 말을 바탕으로 피드백합니다.
-- [Figma 원본](https://www.figma.com/design/N4XrzVLUJIhYAdd8gVtwc9/?node-id=278-175) · [AI 구현 설계](docs/daon-ai.md)
 
-### 프론트·서버
 
 ![브라우저에서 Vercel의 FastAPI에 요청하고, 서버가 Supabase에 저장하거나 외부 모델을 호출하는 구조](docs/architecture/frontend-server.png)
 
 - 학생과 상담사 화면은 HTML, CSS, JavaScript로 만들었습니다. FastAPI가 정적 파일과 `/api/v1`을 제공합니다.
 - `/api/v1`에서 인증, 대화, 리포트, 상담 신청을 처리합니다. AI 응답은 `backend/ai`에서 생성합니다.
 - 배포 환경은 서울 리전의 Vercel과 Supabase PostgreSQL을 쓰고, 로컬에서는 SQLite를 씁니다. API 키가 없으면 외부 모델을 호출하지 않고 규칙 기반 예시 모드로 동작합니다.
-- [Figma 원본](https://www.figma.com/design/N4XrzVLUJIhYAdd8gVtwc9/?node-id=278-212) · [구현·배포 안내](docs/together-mvp.md)
 
 ## 주요 화면 목업
 
