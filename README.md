@@ -50,9 +50,9 @@
 
 ![브라우저에서 Vercel의 FastAPI에 요청하고, 서버가 Supabase에 저장하거나 외부 모델을 호출하는 구조](docs/architecture/frontend-server.png)
 
-- 학생과 상담사 화면은 HTML, CSS, JavaScript로 만들었습니다. FastAPI가 정적 파일과 `/api/v1`을 제공합니다.
-- `/api/v1`에서 인증, 대화, 리포트, 상담 신청을 처리합니다. AI 응답은 `backend/ai`에서 생성합니다.
-- 배포 환경은 서울 리전의 Vercel과 Supabase PostgreSQL을 쓰고, 로컬에서는 SQLite를 씁니다. API 키가 없으면 외부 모델을 호출하지 않고 규칙 기반 예시 모드로 동작합니다.
+- 학생과 상담사 화면은 HTML, CSS, JavaScript로 만듬. FastAPI가 정적 파일과 `/api/v1`을 제공.
+- `/api/v1`에서 인증, 대화, 리포트, 상담 신청을 처리함. AI 응답은 `backend/ai`에서 생성.
+- 배포 환경은 서울 리전의 Vercel과 Supabase PostgreSQL을 쓰고, 로컬에서는 SQLite를 사용. API 키가 없으면 외부 모델을 호출하지 않고 규칙 기반 예시 모드로 동작함.
 
 ## 주요 화면 목업
 
