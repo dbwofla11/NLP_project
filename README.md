@@ -62,10 +62,10 @@
 | 상황 정리 | AI 대화 연습 |
 | :---: | :---: |
 | <img src="docs/screenshots/01-situation-interview.png" alt="영어로 갈등 상황을 묻고 답하는 화면" width="295"> | <img src="docs/screenshots/02-practice.png" alt="친구 역할을 맡은 다온 AI에게 감정과 부탁을 전하는 화면" width="295"> |
-| 앞선 답을 보고<br>질문을 하나씩 합니다 | 같은 장면에서 친구에게<br>감정과 바라는 점을 전합니다 |
+| 앞선 답을 보고<br>질문을 하나씩 함 | 같은 장면에서 친구에게<br>감정과 바라는 점을 전함 |
 | 연습 피드백 | 상담 전 리포트 |
 | <img src="docs/screenshots/03-feedback.png" alt="연습에서 실제로 보낸 영어 문장을 인용하는 피드백 화면" width="295"> | <img src="docs/screenshots/04-counselor-report.png" alt="영어 화면에서 저장한 한국어 상담 전 리포트 화면" width="295"> |
-| 실제로 쓴 문장을 인용해<br>다음에 돌아볼 점을 짚어 줍니다 | 상담사에게 보낼<br>한국어 본문을 확인하고 고칩니다 |
+| 실제로 쓴 문장을 인용해<br>다음에 돌아볼 점을 짚어 줌 | 상담사에게 보낼<br>한국어 본문을 확인하고 고침 |
 | 학생의 상담 신청 | 센터 상담사의 제출본 확인 |
 | <img src="docs/screenshots/05-application.png" alt="영어 상담을 선택하고 한국어 리포트를 미리 보는 신청 화면" width="295"> | <img src="docs/screenshots/06-counselor-review.png" alt="희망 언어와 제출 당시 한국어 리포트를 함께 보는 상담사 화면" width="295"> |
-| 희망 상담 언어와 제출할<br>한국어 리포트를 확인합니다 | 소속 센터의 제출본을 읽고<br>확인 완료로 표시합니다 |
+| 희망 상담 언어와 제출할<br>한국어 리포트를 확인 | 소속 센터의 제출본을 읽고<br>확인 완료로 표시 |
